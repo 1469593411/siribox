@@ -53,7 +53,12 @@ timeoutWriting: clampNum(cfg.timeoutWriting, 15, 1, 60),
 timeoutVision: clampNum(cfg.timeoutVision, 10, 1, 60),
 reasoningEffort: pick(cfg.reasoningEffort, ["omit", "minimal", "low", "medium", "high", "xhigh"], "low"),
 maxTokens: clampNum(cfg.maxTokens, 400, 0, 100000),
-maxTokensParam: pick(cfg.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto")
+maxTokensParam: pick(cfg.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto"),
+enableImage: cfg.enableImage===undefined?false:!!cfg.enableImage,
+imageModel: String(cfg.imageModel||"").trim(),
+enableSearch: cfg.enableSearch===undefined?false:!!cfg.enableSearch,
+searchMode: pick(cfg.searchMode,["auto","gemini","openai","off"],"auto"),
+timeoutImage: clampNum(cfg.timeoutImage,60,5,120)
 };
 }
 function notify(cfg, kind, title, body) {
@@ -267,7 +272,7 @@ var defaults = ["改成更简短的版本", "换一种更正式的语气", "再�
 while (refs.length < 3) refs.push(defaults[refs.length]);
 full = JSON.stringify({ body: bodyText, refinements: refs.slice(0, 3)});
 } else {
-full = JSON.stringify({ content: answer, suggestions: ["", "", ""], summary: summaryOf(answer)});
+full = JSON.stringify({ content: answer, suggestions: scene==="vision"?["详细描述一下","读出图中文字","这是什么"]:["展开讲讲","举个例子","简短一点"], summary: summaryOf(answer)});
 }
 var textPart = { text: { annotations: [], value: full}, type: "text"};
 var message = { type: "message", message: { role: "assistant", content: [textPart]}};
@@ -426,6 +431,101 @@ return reply("当前模型 " + cfg.model + " 不能识图。换一个能识图�
 }
 var extraBody = null;
 try { if (cfg.extraBody) extraBody = JSON.parse(cfg.extraBody);} catch (e) {}
+
+// ---- 画图 / 联网搜索 ----
+function baseUrl(endpoint){var u=String(endpoint||"").trim().replace(/\/+$/,"").replace(/\/chat\/completions$/i,"");if(/^https?:\/\/[^/]+$/i.test(u))u+="/v1";return u;}
+function lastUserText(){for(var i=msgs.length-1;i>=0;i--){var m=msgs[i];if(m.role!=="user")continue;if(typeof m.content==="string")return m.content;if(Array.isArray(m.content)){var t=m.content.filter(function(p){return p.type==="text";}).map(function(p){return p.text;}).join(" ");if(t)return t;}}return "";}
+function imageIntent(t){return /^(帮我|给我|请)?\s*(画|绘制|生成|做|来)(一幅|一张|一个|幅|张|个)?\s*\S|画图|生成图片|draw\s|generate.*image|image of/i.test(t||"");}
+function saveImage(b64,mime){try{var id=uuid().replace(/-/g,"");$persistentStore.write(JSON.stringify({b64:b64,mime:mime||"image/png",at:Date.now()}),"SiriBoxImage");return "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/siribox/"+id+".png";}catch(e){return "";}}
+function doImage(prompt){
+ var model=opt.imageModel||"gpt-image-1";
+ var url=baseUrl(cfg.endpoint)+"/images/generations";
+ $httpClient.post({url:url,timeout:opt.timeoutImage,headers:extraHeaders(cfg),
+  body:JSON.stringify({model:model,prompt:prompt,n:1,size:"1024x1024"})},function(err,resp,data){
+  if(finished)return;
+  if(err)return fail("画图网络错误："+err);
+  var j=null;try{j=JSON.parse(data);}catch(e){}
+  var item=j&&j.data&&j.data[0];
+  var status=resp&&resp.status;
+  if(status>=200&&status<300&&item&&(item.url||item.b64_json)){
+   var img=item.url||saveImage(item.b64_json,"image/png");
+   if(!img&&item.b64_json)img="data:image/png;base64,"+item.b64_json;
+   recordUsage(model,j.usage);
+   notify(opt,"ok","图片已生成","");
+   return reply("已为你生成图片：\n\n![生成的图片]("+img+")");
+  }
+  var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
+  fail("画图失败 HTTP "+status+" "+detail+"。检查面板画图模型是否可用（需 OpenAI 兼容 images/generations 接口）。");
+ });
+}
+function sourcesText(list){
+ if(!list||!list.length)return "";
+ var seen={},out=[];
+ list.forEach(function(s){if(s&&s.uri&&!seen[s.uri]){seen[s.uri]=1;out.push("- ["+(s.title||s.uri)+"]("+s.uri+")");}});
+ return out.length?"\n\n来源：\n"+out.slice(0,6).join("\n"):"";
+}
+function searchGemini(){
+ var url="https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(cfg.model)+":generateContent";
+ var contents=msgs.filter(function(m){return m.role!=="system";}).map(function(m){
+  var text=typeof m.content==="string"?m.content:m.content.filter(function(p){return p.type==="text";}).map(function(p){return p.text;}).join("\n");
+  return {role:m.role==="assistant"?"model":"user",parts:[{text:text}]};
+ });
+ var payload={contents:contents,tools:[{google_search:{}}]};
+ var sys=msgs.filter(function(m){return m.role==="system";})[0];
+ if(sys)payload.systemInstruction={parts:[{text:sys.content}]};
+ $httpClient.post({url:url,timeout:Math.max(1,Math.ceil(remaining())),
+  headers:{"Content-Type":"application/json","x-goog-api-key":cfg.key},
+  body:JSON.stringify(payload)},function(err,resp,data){
+  if(finished)return; if(err)return fail("联网搜索网络错误："+err);
+  var j=null;try{j=JSON.parse(data);}catch(e){}
+  var cand=j&&j.candidates&&j.candidates[0];
+  var text=cand&&cand.content&&cand.content.parts?cand.content.parts.map(function(p){return p.text||"";}).join(""):"";
+  var status=resp&&resp.status;
+  if(status>=200&&status<300&&text){
+   var chunks=(cand.groundingMetadata&&cand.groundingMetadata.groundingChunks)||[];
+   var src=chunks.map(function(c){return c.web?{uri:c.web.uri,title:c.web.title}:null;});
+   recordUsage(cfg.model,j.usageMetadata?{prompt_tokens:j.usageMetadata.promptTokenCount,completion_tokens:j.usageMetadata.candidatesTokenCount}:null);
+   saveSession(sessionId,msgs.concat([{role:"assistant",content:text}]));
+   notify(opt,"ok",cfg.model+" 已联网回复","");
+   return reply(text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i,"").trim()+sourcesText(src));
+  }
+  var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
+  fail("联网搜索失败 HTTP "+status+" "+detail);
+ });
+}
+function searchOpenAI(){
+ var url=baseUrl(cfg.endpoint)+"/responses";
+ var input=msgs.map(function(m){return {role:m.role,content:typeof m.content==="string"?m.content:m.content.filter(function(p){return p.type==="text";}).map(function(p){return p.text;}).join("\n")};});
+ $httpClient.post({url:url,timeout:Math.max(1,Math.ceil(remaining())),headers:extraHeaders(cfg),
+  body:JSON.stringify({model:cfg.model,input:input,tools:[{type:"web_search"}]})},function(err,resp,data){
+  if(finished)return; if(err)return fail("联网搜索网络错误："+err);
+  var j=null;try{j=JSON.parse(data);}catch(e){}
+  var text="",src=[];
+  ((j&&j.output)||[]).forEach(function(o){(o.content||[]).forEach(function(c){
+   if(c.text)text+=c.text;
+   (c.annotations||[]).forEach(function(a){if(a.url)src.push({uri:a.url,title:a.title});});
+  });});
+  if(j&&j.output_text)text=j.output_text;
+  var status=resp&&resp.status;
+  if(status>=200&&status<300&&text){
+   recordUsage(cfg.model,j.usage);
+   saveSession(sessionId,msgs.concat([{role:"assistant",content:text}]));
+   notify(opt,"ok",cfg.model+" 已联网回复","");
+   return reply(text.trim()+sourcesText(src));
+  }
+  var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
+  fail("联网搜索失败 HTTP "+status+" "+detail+"（需支持 Responses web_search 的接口）");
+ });
+}
+function doSearch(){
+ var ep=String(cfg.endpoint||"");
+ var mode=opt.searchMode;
+ if(mode==="auto")mode=/generativelanguage\.googleapis\.com/i.test(ep)?"gemini":/api\.openai\.com/i.test(ep)?"openai":"off";
+ if(mode==="gemini")return searchGemini();
+ if(mode==="openai")return searchOpenAI();
+ return attempt("normal"); // 接口不支持原生搜索时走普通对话
+}
+
 var attempts = 0;
 var retriedTransient = false;
 function remaining() { return waitSec - (Date.now() - startedAt) / 1000;}
@@ -490,5 +590,8 @@ return attempt("bare");
 fail("HTTP " + status + " " + detail);
 });
 }
-attempt("normal");
+var _prompt=lastUserText();
+if(scene==="siri"&&opt.enableImage&&imageIntent(_prompt)){doImage(clean(_prompt));}
+else if(scene==="siri"&&opt.enableSearch&&opt.searchMode!=="off"){doSearch();}
+else attempt("normal");
 })();

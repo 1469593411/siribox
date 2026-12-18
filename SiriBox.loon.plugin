@@ -3,7 +3,7 @@
 #!author=SiriBox contributors
 #!system=ios
 #!category=AI
-#!version=2.1.0
+#!version=2.2.0
 
 # Loon 插件（未真机实测）。Fork 自行托管时把两条 script-path 换成你自己的仓库地址。
 # Loon 下假域名面板 siri.box 可能不生效，面板请走「反馈与申诉」入口。
@@ -13,5 +13,7 @@ http-request ^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:[\w-]+\/)?re
 http-request ^https:\/\/oauth2-open\.qianwen\.com\/gateway\/oauth2\/me(?:\?.*)?$ script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.account.js, timeout=10, tag=SiriBox.account
 http-request ^https?:\/\/oauth2-open\.qianwen\.com(?:\/gateway\/oauth\/banned(?:\?.*)?|\/siri-box\/.*)$ script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.panel.js, requires-body=true, timeout=30, tag=SiriBox.panel
 
+http-request ^https:\/\/yabuli-sh-prod\.oss-cn-shanghai\.aliyuncs\.com\/siribox\/.*$ script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.image.js, timeout=10, tag=SiriBox.image
+
 [Mitm]
-hostname = prod-yabuli.qianwen.com, oauth2-open.qianwen.com
+hostname = prod-yabuli.qianwen.com, oauth2-open.qianwen.com, yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com

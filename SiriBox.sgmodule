@@ -3,7 +3,7 @@
 #!author=SiriBox contributors
 #!system=ios
 #!category=AI
-#!version=2.1.0
+#!version=2.2.0
 
 # Fork 自行托管时：把下面两条 script-path 的仓库地址换成你自己的（见 README「Fork 后改哪几处」）。
 # 当前默认地址指向项目维护者的公开仓库；脚本只请求你面板里配置的模型接口，不含任何 Key。
@@ -22,5 +22,7 @@ SiriBox.request = type=http-request,pattern=^https:\/\/prod-yabuli\.qianwen\.com
 SiriBox.account = type=http-request,pattern=^https:\/\/oauth2-open\.qianwen\.com\/gateway\/oauth2\/me(?:\?.*)?$,script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.account.js,timeout=10,engine=webview
 SiriBox.panel = type=http-request,pattern=^https?:\/\/(?:siri\.box(?:\/.*)?|oauth2-open\.qianwen\.com(?:\/gateway\/oauth\/banned(?:\?.*)?|\/siri-box\/.*))$,script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.panel.js,requires-body=true,max-size=262144,timeout=30,engine=webview
 
+SiriBox.image = type=http-request,pattern=^https:\/\/yabuli-sh-prod\.oss-cn-shanghai\.aliyuncs\.com\/siribox\/.*$,script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.image.js,timeout=10,engine=webview
+
 [MITM]
-hostname = %APPEND% prod-yabuli.qianwen.com, oauth2-open.qianwen.com, siri.box, *.siri.box
+hostname = %APPEND% prod-yabuli.qianwen.com, oauth2-open.qianwen.com, siri.box, *.siri.box, yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com

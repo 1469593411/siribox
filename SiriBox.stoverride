@@ -1,0 +1,27 @@
+name: SiriBox 大模型
+desc: 国行 Siri 换大模型（未真机实测）
+http:
+  mitm:
+    - prod-yabuli.qianwen.com
+    - oauth2-open.qianwen.com
+    - siri.box
+    - "*.siri.box"
+    - yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com
+  script:
+    - name: SiriBox.request
+      match: ^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:[\w-]+\/)?responses(?:\?.*)?$
+      type: request
+      require-body: true
+      timeout: 70
+      path: https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.request.js
+    - name: SiriBox.panel
+      match: ^https?:\/\/(?:siri\.box(?:\/.*)?|oauth2-open\.qianwen\.com(?:\/gateway\/oauth\/banned(?:\?.*)?|\/siri-box\/.*))$
+      type: request
+      require-body: true
+      timeout: 30
+      path: https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.panel.js
+    - name: SiriBox.image
+      match: ^https:\/\/yabuli-sh-prod\.oss-cn-shanghai\.aliyuncs\.com\/siribox\/.*$
+      type: request
+      timeout: 10
+      path: https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.image.js

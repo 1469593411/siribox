@@ -236,7 +236,11 @@
       timeoutVision: clampNum(s.timeoutVision, 10, 1, 60),
       reasoningEffort: pick(s.reasoningEffort, ["omit", "minimal", "low", "medium", "high", "xhigh"], "low"),
       maxTokens: clampNum(s.maxTokens, 400, 0, 100000),
-      maxTokensParam: pick(s.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto")
+      maxTokensParam: pick(s.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto"),
+      enableImage: s.enableImage === "on", imageModel: (s.imageModel || "").trim(),
+      timeoutImage: clampNum(s.timeoutImage, 60, 5, 120),
+      enableSearch: s.enableSearch === "on",
+      searchMode: pick(s.searchMode, ["auto", "gemini", "openai", "off"], "auto")
     }), KEY);
     return done(200, "text/html; charset=utf-8", page("已保存，对 Siri 说「问千问，你是什么模型」验证"));
   }
@@ -259,6 +263,7 @@
     var maxTokens = clampNum(s.maxTokens, 400, 0, 100000);
     var maxTokensParam = pick(s.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto");
     var canVision = pick(s.canVision, ["auto", "yes", "no"], "auto");
+    var searchMode = pick(s.searchMode, ["auto", "gemini", "openai", "off"], "auto");
     function sw(name, label, desc, val) {
       return '<div class="switch-row"><div class="switch-txt"><div class="t">' + label + '</div>' +
         '<div class="d">' + desc + '</div></div>' +
@@ -365,6 +370,20 @@
       sw("enableCompose", "写作工具「撰写」", "关掉后撰写原样交给官方千问", s.enableCompose) +
       sw("enableVision", "视觉智能", "关掉后相机识图原样交给官方千问", s.enableVision) +
       sw("enableAccount", "设置页账号名", "把千问账号名显示成「模型名 · 余额」（余额仅 DeepSeek）", s.enableAccount) +
+      '<div class="sec">画图与联网搜索</div>' +
+      sw("enableImage", "Siri 画图", "说「画一张…」时调用图片生成接口（OpenAI 兼容 images/generations）", s.enableImage === true) +
+      '<div class="label">画图模型</div>' +
+      '<input name="imageModel" value="' + esc(s.imageModel || "") + '" placeholder="gpt-image-1（留空用默认）" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<div class="label">画图超时（秒）</div>' +
+      '<input name="timeoutImage" type="number" inputmode="numeric" min="5" max="120" value="' + clampNum(s.timeoutImage, 60, 5, 120) + '">' +
+      sw("enableSearch", "联网搜索", "回答带来源；Gemini 用原生 grounding，OpenAI 用 Responses web_search，其他接口自动走普通对话", s.enableSearch === true) +
+      '<div class="label">联网搜索方式</div>' +
+      '<div class="select-wrap"><select name="searchMode">' + opts([
+        ["auto", "auto（按接口自动识别）"],
+        ["gemini", "Gemini 原生 grounding"],
+        ["openai", "OpenAI Responses web_search"],
+        ["off", "off（关闭）"]
+      ], searchMode) + "</select></div>" +
       '<div class="label">模型识图能力</div>' +
       '<div class="select-wrap"><select name="canVision">' + opts([
         ["auto", "auto（自动判断）"],

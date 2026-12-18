@@ -94,3 +94,12 @@ endpoint 填完整 `.../chat/completions` 或只填 `.../v1` 都可以。Key 只
 ## 许可证
 
 MIT，见 [LICENSE](LICENSE)。使用本项目产生的 API 费用与账号风险自负；请遵守你所用模型服务商与 Apple 的条款。
+
+
+## 画图与联网搜索（v2.2）
+
+- **画图**：面板开启「Siri 画图」并填画图模型（如 `gpt-image-1`）后，对 Siri 说「画一张…」会调用同一接口的 OpenAI 兼容 `images/generations`。返回图片 URL 时直接以 Markdown 图片返回；返回 base64 时存本机（仅最近一张），经 OSS 假地址拦截脚本 `SiriBox.image.js` 返回。需接口支持图片生成，Gemini 官方 OpenAI 兼容接口不一定支持。
+- **联网搜索**：面板开启后，Gemini 接口走原生 `google_search` grounding，OpenAI 官方接口走 Responses `web_search`，回答末尾附来源链接；其他中转接口自动走普通对话（不报错）。搜索方式可手动指定。
+- 未真机实测：千问客户端对 Markdown 图片/来源链接的渲染、OSS 拦截返回二进制图片在 Shadowrocket 2.2.88 的实际效果。
+
+追问建议气泡已内置（展开讲讲/举个例子/简短一点，视觉场景不同）；写作校对/改写/总结走写作工具 body/refinements 格式。Quantumult X / Stash 配置文件已附（未真机实测）。
