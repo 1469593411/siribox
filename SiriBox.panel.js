@@ -290,8 +290,14 @@
       ".label{font-size:13px;font-weight:600;color:var(--sub);margin:16px 0 7px;letter-spacing:.02em}.label:first-of-type{margin-top:0}" +
       "input,textarea,select{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:var(--field);color:var(--text);outline:none;appearance:none;-webkit-appearance:none}" +
       "input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.18);background:var(--card)}" +
+      ".clear-key label{display:inline-flex;align-items:center;cursor:pointer;padding:8px 0;min-height:36px}" +
+      ".clear-key input[type=checkbox]{appearance:auto;-webkit-appearance:checkbox;width:20px;height:20px;flex:none;padding:0;margin:0 8px 0 0;border-radius:5px;accent-color:var(--accent);vertical-align:middle}" +
       "textarea{resize:vertical;font-family:inherit}" +
       ".select-wrap{position:relative}.select-wrap:after{content:'';position:absolute;right:16px;top:50%;width:9px;height:9px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:translateY(-70%) rotate(45deg);pointer-events:none}" +
+      ".model-row,.key-row{display:flex;gap:10px;align-items:stretch}" +
+      ".model-row .combo,.key-row input{flex:1;min-width:0}" +
+      ".fetch-btn{flex:none;border:1px solid var(--line);border-radius:12px;padding:0 16px;font-size:15px;font-weight:600;background:var(--field);color:var(--accent);white-space:nowrap}" +
+      ".fetch-btn:active{opacity:.75}" +
       ".combo{position:relative}.combo input{padding-right:44px}" +
       ".combo-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:var(--sub);font-size:16px}" +
       ".combo-btn:after{content:'';display:block;margin:auto;width:9px;height:9px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:translateY(-25%) rotate(45deg)}" +
@@ -344,20 +350,22 @@
       '<div class="wrap">' +
       '<form id="f" method="POST" action="/siri-box/save">' +
       '<input type="hidden" name="_token" id="_token" value="' + panelToken() + '">' +
-      '<div class="card"><h2>模型配置</h2><p class="desc">选服务商预设自动填接口，再填 Key，拉取模型后在下拉框里选。</p>' +
+      '<div class="card"><h2>模型配置</h2><p class="desc">选服务商预设自动填接口，再填 Key 并点右侧「测试连接」，拉取模型后在下拉框里选。</p>' +
       '<div class="label">服务商预设</div><div class="chips">' + chips + "</div>" +
       '<input type="hidden" name="provider" id="provider" value="' + esc(cur) + '">' +
       '<div class="label">接口地址 endpoint（OpenAI 兼容）</div>' +
       '<input name="endpoint" id="endpoint" value="' + esc(s.endpoint || preset[2]) + '" placeholder="https://.../v1/chat/completions" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<div class="label">API Key</div>' +
-      '<input name="key" id="key" type="password" value="" placeholder="' + (s.key ? "已保存（" + esc(s.key.slice(0, 4)) + "…" + esc(s.key.slice(-4)) + "），留空不改" : "sk-... / AIzaSy...") + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
-      (s.key ? '<p class="note"><label><input type="checkbox" name="clearKey" value="on" style="width:auto"> 清除已保存的 Key</label></p>' : "") +
+      '<div class="key-row"><input name="key" id="key" type="password" value="" placeholder="' + (s.key ? "已保存（" + esc(s.key.slice(0, 4)) + "…" + esc(s.key.slice(-4)) + "），留空不改" : "sk-... / AIzaSy...") + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<button type="button" class="fetch-btn" id="test">测试连接</button></div>' +
+      (s.key ? '<p class="note clear-key"><label><input type="checkbox" name="clearKey" value="on">清除已保存的 Key</label></p>' : "") +
       '<div class="label">模型（下拉选择或手动编辑）</div>' +
-      '<div class="combo" id="modelCombo">' +
-      '<input name="model" id="model" value="' + esc(model) + '" placeholder="拉取模型后点右侧箭头选，或直接输入模型名" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">' +
+      '<div class="model-row"><div class="combo" id="modelCombo">' +
+      '<input name="model" id="model" value="' + esc(model) + '" placeholder="点右侧「拉取模型」后选，或直接输入模型名" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">' +
       '<button type="button" class="combo-btn" id="modelComboBtn" aria-label="展开模型列表"></button>' +
       '<div class="combo-list" id="modelList"></div></div>' +
-      '<p class="note">点右侧箭头展开模型列表，当前选中的模型会高亮打勾；也可以直接在框里手动改模型名。</p>' +
+      '<button type="button" class="fetch-btn" id="models">拉取模型</button></div>' +
+      '<p class="note">点模型框右侧「拉取模型」获取列表，再点框内箭头展开选择，当前选中的模型会高亮打勾；也可以直接在框里手动改模型名。</p>' +
       '<div class="label">系统提示词（可选）</div>' +
       '<textarea name="system" rows="3" placeholder="你是 Siri，回答简洁口语化，适合语音播报">' + esc(s.system) + "</textarea>" +
       '<p class="note"><b>提示：</b>此提示词仅在 Siri 对话问答中生效；写作工具（改写 / 校对 / 总结）与视觉识别将继续保持专业严谨模式。建议在提示词中加上「避免使用动作括号和繁杂排版」，以确保 Siri 语音自然朗读不尴尬。</p>' +
@@ -438,9 +446,7 @@
       '<div class="label">额外请求体参数（JSON 对象，可选）</div>' +
       '<textarea name="extraBody" rows="2" placeholder="{&quot;enable_thinking&quot;: false}" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraBody) + "</textarea>" +
       '<p class="note">额外请求体合并进每次对话请求，同名字段以这里为准；写在这里的认证头优先于程序自带的。</p>' +
-      '<div class="row"><button type="button" class="btn" id="models">拉取模型</button>' +
-      '<button type="button" class="btn" id="test">测试连接</button>' +
-      '<button type="submit" class="btn primary">保存配置</button></div></div></form>' +
+      '<div class="row"><button type="submit" class="btn primary">保存配置</button></div></div></form>' +
       usageCard() +
       '<div class="card hint"><b>用法</b>：保存后对 Siri 说「问千问，你是什么模型」走配置模型；说「问真千问，今天天气怎么样」直通官方千问。<br>' +
       "<b>注意</b>：问题会同时发给千问和你配置的模型；Key 只存在本机代理工具里，不用时关掉模块。</div>" +
@@ -455,7 +461,7 @@
       "function renderCombo(){" +
       "comboList.innerHTML='';" +
       "if(!modelOptions.length){var e=document.createElement('div');e.className='combo-empty';" +
-      "e.textContent='还没有模型列表，先点下方「拉取模型」';comboList.appendChild(e);return;}" +
+      "e.textContent='还没有模型列表，先点右侧「拉取模型」';comboList.appendChild(e);return;}" +
       "modelOptions.forEach(function(id){" +
       "var o=document.createElement('div');" +
       "o.className='combo-opt'+(id===modelInput.value?' sel':'');" +
