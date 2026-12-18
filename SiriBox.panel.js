@@ -68,6 +68,8 @@
     ["deepseek", "DeepSeek", "https://api.deepseek.com/v1/chat/completions", "deepseek-flash"],
     ["openai", "OpenAI", "https://api.openai.com/v1/chat/completions", "gpt-6-luna"],
     ["openrouter", "OpenRouter", "https://openrouter.ai/api/v1/chat/completions", "deepseek/deepseek-v4.1-flash-1214"],
+    ["moonshot", "Moonshot", "https://api.moonshot.cn/v1/chat/completions", "kimi-k2"],
+    ["ollama", "Ollama 本地", "http://127.0.0.1:11434/v1/chat/completions", "llama3.2"],
     ["custom", "自定义 / 中转", "", ""]
   ];
   function read() { try { return JSON.parse($persistentStore.read(KEY) || "{}") || {}; } catch (e) { return {}; } }
@@ -87,16 +89,37 @@
     var u = String(endpoint || "").trim().replace(/\/+$/, "");
     if (!u) return "";
     if (/\/chat\/completions$/i.test(u)) return u;
+    var m = /^https?:\/\/[^/]+(\/.*)?$/i.exec(u);
+    if (m && !m[1]) return u + "/v1/chat/completions";
     return u + "/chat/completions";
   }
+  function isLocal(u) { return /^https?:\/\/(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(u || ""); }
+  // 面板防跨站篡改：POST 必须带页面里嵌入的令牌，别的网页拿不到
+  var TKEY = "SiriBoxPanelToken";
+  function panelToken() {
+    var t = "";
+    try { t = $persistentStore.read(TKEY) || ""; } catch (e) {}
+    if (!t) {
+      t = "";
+      for (var i = 0; i < 32; i++) t += "0123456789abcdef"[Math.floor(Math.random() * 16)];
+      try { $persistentStore.write(t, TKEY); } catch (e) {}
+    }
+    return t;
+  }
+  function tokenOk(form) { return form && form._token && form._token === panelToken(); }
+  function deny() { return done(403, "application/json", JSON.stringify({ ok: false, msg: "令牌无效，请刷新面板重试" })); }
+  // Key 不回显：表单 Key 留空表示沿用已保存的
+  function effectiveKey(form) { return (form.key || "").trim() || read().key || ""; }
 
   if (isRoute("test") && (req.method || "").toUpperCase() === "POST") {
     var f = parseForm(req.body);
+    if (!tokenOk(f)) return deny();
     var target = chatUrl(f.endpoint);
-    if (!target || !f.key || !f.model) return done(200, "application/json", JSON.stringify({ ok: false, msg: "endpoint / Key / 模型名都要填" }));
+    f.key = effectiveKey(f);
+    if (!target || !f.model || (!f.key && !isLocal(target))) return done(200, "application/json", JSON.stringify({ ok: false, msg: "endpoint / Key / 模型名都要填" }));
     $httpClient.post({
       url: target, timeout: 20,
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + f.key },
+      headers: f.key ? { "Content-Type": "application/json", Authorization: "Bearer " + f.key } : { "Content-Type": "application/json" },
       body: JSON.stringify({ model: f.model, messages: [{ role: "user", content: "ping" }], max_tokens: 5 })
     }, function (err, resp, data) {
       if (err) return done(200, "application/json", JSON.stringify({ ok: false, msg: "网络错误：" + err }));
@@ -111,11 +134,14 @@
 
   if (isRoute("models") && (req.method || "").toUpperCase() === "POST") {
     var mf = parseForm(req.body);
+    if (!tokenOk(mf)) return deny();
     var base = String(mf.endpoint || "").trim().replace(/\/+$/, "").replace(/\/chat\/completions$/i, "");
-    if (!base || !mf.key) return done(200, "application/json", JSON.stringify({ ok: false, msg: "先填 endpoint 和 Key" }));
+    if (/^https?:\/\/[^/]+$/i.test(base)) base += "/v1";
+    mf.key = effectiveKey(mf);
+    if (!base || (!mf.key && !isLocal(base))) return done(200, "application/json", JSON.stringify({ ok: false, msg: "先填 endpoint 和 Key" }));
     $httpClient.get({
       url: base + "/models", timeout: 20,
-      headers: { Authorization: "Bearer " + mf.key }
+      headers: mf.key ? { Authorization: "Bearer " + mf.key } : {}
     }, function (err, resp, data) {
       if (err) return done(200, "application/json", JSON.stringify({ ok: false, msg: "网络错误：" + err }));
       var status = resp && resp.status;
@@ -135,14 +161,37 @@
         });
       } catch (e) {}
       ids.sort();
-      done(200, "application/json", JSON.stringify({ ok: true, models: ids, msg: "共 " + ids.length + " 个模型，在下拉框里选" }));
+      // 默认藏起明显不是对话的模型（嵌入/语音/画图等）
+      var chat = ids.filter(function (id) {
+        return !/embed|rerank|tts|whisper|audio|image|video|moderation|guard/i.test(id);
+      });
+      var hidden = ids.length - chat.length;
+      done(200, "application/json", JSON.stringify({ ok: true, models: chat.length ? chat : ids,
+        msg: "共 " + (chat.length || ids.length) + " 个对话模型，在下拉框里选" + (hidden && chat.length ? "（已藏起 " + hidden + " 个非对话模型）" : "") }));
     });
     return;
   }
 
   if (isRoute("usage/reset") && (req.method || "").toUpperCase() === "POST") {
+    if (!tokenOk(parseForm(req.body))) return deny();
     $persistentStore.write("{}", UKEY);
     return done(200, "application/json", JSON.stringify({ ok: true, msg: "用量统计已清零" }));
+  }
+  if (isRoute("status")) {
+    var st = read();
+    var masked = st.key ? st.key.slice(0, 4) + "…" + st.key.slice(-4) : "";
+    return done(200, "application/json", JSON.stringify({
+      ok: true, provider: st.provider || "", endpoint: st.endpoint || "",
+      model: st.model || "", key: masked, configured: !!(st.endpoint && st.model && st.key),
+      notify: st.notify || "error", fallback: st.fallback !== false,
+      enableChat: st.enableChat !== false, enableCompose: st.enableCompose !== false,
+      enableVision: st.enableVision !== false, enableAccount: st.enableAccount !== false
+    }));
+  }
+  if (isRoute("reset") && (req.method || "").toUpperCase() === "POST") {
+    if (!tokenOk(parseForm(req.body))) return deny();
+    $persistentStore.write("{}", KEY);
+    return done(200, "application/json", JSON.stringify({ ok: true, msg: "配置已重置，刷新面板重新填写" }));
   }
 
   function clampNum(v, def, lo, hi) {
@@ -167,10 +216,18 @@
 
   if (isRoute("save") && (req.method || "").toUpperCase() === "POST") {
     var s = parseForm(req.body);
+    if (!tokenOk(s)) return deny();
     $persistentStore.write(JSON.stringify({
       provider: s.provider || "gemini", endpoint: (s.endpoint || "").trim(),
-      key: (s.key || "").trim(), model: (s.model || "").trim(),
+      key: s.clearKey === "on" ? "" : effectiveKey(s), model: (s.model || "").trim(),
       system: (s.system || "").trim(),
+      composePrompt: (s.composePrompt || "").trim(),
+      visionPrompt: (s.visionPrompt || "").trim(),
+      enableChat: s.enableChat === "on", enableCompose: s.enableCompose === "on",
+      enableVision: s.enableVision === "on", enableAccount: s.enableAccount === "on",
+      canVision: pick(s.canVision, ["auto", "yes", "no"], "auto"),
+      extraHeaders: (s.extraHeaders || "").trim(),
+      extraBody: (s.extraBody || "").trim(),
       passthroughTriggers: normalizeTriggers(s.passthroughTriggers),
       notify: pick(s.notify, ["error", "all", "none"], "error"),
       fallback: s.fallback === "on" || s.fallback === "true",
@@ -201,6 +258,13 @@
     var reasoningEffort = pick(s.reasoningEffort, ["omit", "minimal", "low", "medium", "high", "xhigh"], "low");
     var maxTokens = clampNum(s.maxTokens, 400, 0, 100000);
     var maxTokensParam = pick(s.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto");
+    var canVision = pick(s.canVision, ["auto", "yes", "no"], "auto");
+    function sw(name, label, desc, val) {
+      return '<div class="switch-row"><div class="switch-txt"><div class="t">' + label + '</div>' +
+        '<div class="d">' + desc + '</div></div>' +
+        '<label class="switch"><input type="checkbox" name="' + name + '" value="on"' + (val !== false ? " checked" : "") +
+        '><span class="track"></span></label></div>';
+    }
     function opts(list, curVal) {
       return list.map(function (o) {
         return '<option value="' + o[0] + '"' + (o[0] === curVal ? " selected" : "") + ">" + o[1] + "</option>";
@@ -223,6 +287,17 @@
       "input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.18);background:var(--card)}" +
       "textarea{resize:vertical;font-family:inherit}" +
       ".select-wrap{position:relative}.select-wrap:after{content:'';position:absolute;right:16px;top:50%;width:9px;height:9px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:translateY(-70%) rotate(45deg);pointer-events:none}" +
+      ".combo{position:relative}.combo input{padding-right:44px}" +
+      ".combo-btn{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border:0;border-radius:10px;background:transparent;color:var(--sub);font-size:16px}" +
+      ".combo-btn:after{content:'';display:block;margin:auto;width:9px;height:9px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:translateY(-25%) rotate(45deg)}" +
+      ".combo-list{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:50;max-height:264px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(15,23,42,.18);padding:6px;display:none}" +
+      ".combo-list.open{display:block}" +
+      ".combo-opt{display:flex;align-items:center;gap:8px;padding:11px 12px;border-radius:10px;font-size:15px;word-break:break-all;cursor:pointer}" +
+      ".combo-opt .tick{flex:none;width:18px;text-align:center;color:var(--accent);font-weight:800;visibility:hidden}" +
+      ".combo-opt.sel{background:linear-gradient(135deg,rgba(37,99,235,.14),rgba(124,58,237,.14));color:var(--accent);font-weight:700}" +
+      ".combo-opt.sel .tick{visibility:visible}" +
+      ".combo-opt:active{background:var(--field)}" +
+      ".combo-empty{padding:11px 12px;color:var(--sub);font-size:14px}" +
       "select{padding-right:40px}" +
       ".chips{display:flex;flex-wrap:wrap;gap:8px}" +
       ".chip{border:1px solid var(--line);padding:9px 15px;border-radius:999px;background:var(--field);color:var(--text);font-size:15px;font-weight:500}" +
@@ -263,23 +338,39 @@
       '<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>' +
       '<div class="wrap">' +
       '<form id="f" method="POST" action="/siri-box/save">' +
+      '<input type="hidden" name="_token" id="_token" value="' + panelToken() + '">' +
       '<div class="card"><h2>模型配置</h2><p class="desc">选服务商预设自动填接口，再填 Key，拉取模型后在下拉框里选。</p>' +
       '<div class="label">服务商预设</div><div class="chips">' + chips + "</div>" +
       '<input type="hidden" name="provider" id="provider" value="' + esc(cur) + '">' +
       '<div class="label">接口地址 endpoint（OpenAI 兼容）</div>' +
       '<input name="endpoint" id="endpoint" value="' + esc(s.endpoint || preset[2]) + '" placeholder="https://.../v1/chat/completions" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<div class="label">API Key</div>' +
-      '<input name="key" id="key" type="password" value="' + esc(s.key) + '" placeholder="sk-... / AIzaSy..." autocapitalize="off" autocorrect="off" spellcheck="false">' +
-      '<div class="label">模型（下拉选择）</div>' +
-      '<div class="select-wrap"><select id="modelSelect">' +
-      '<option value="">先点下方「拉取模型」，再在这里选</option>' +
-      (model ? '<option value="' + esc(model) + '" selected>' + esc(model) + "</option>" : "") +
-      "</select></div>" +
-      '<div class="label">模型名（可手动输入）</div>' +
-      '<input name="model" id="model" value="' + esc(model) + '" placeholder="gemini-helium" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<input name="key" id="key" type="password" value="" placeholder="' + (s.key ? "已保存（" + esc(s.key.slice(0, 4)) + "…" + esc(s.key.slice(-4)) + "），留空不改" : "sk-... / AIzaSy...") + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      (s.key ? '<p class="note"><label><input type="checkbox" name="clearKey" value="on" style="width:auto"> 清除已保存的 Key</label></p>' : "") +
+      '<div class="label">模型（下拉选择或手动编辑）</div>' +
+      '<div class="combo" id="modelCombo">' +
+      '<input name="model" id="model" value="' + esc(model) + '" placeholder="拉取模型后点右侧箭头选，或直接输入模型名" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">' +
+      '<button type="button" class="combo-btn" id="modelComboBtn" aria-label="展开模型列表"></button>' +
+      '<div class="combo-list" id="modelList"></div></div>' +
+      '<p class="note">点右侧箭头展开模型列表，当前选中的模型会高亮打勾；也可以直接在框里手动改模型名。</p>' +
       '<div class="label">系统提示词（可选）</div>' +
       '<textarea name="system" rows="3" placeholder="你是 Siri，回答简洁口语化，适合语音播报">' + esc(s.system) + "</textarea>" +
       '<p class="note"><b>提示：</b>此提示词仅在 Siri 对话问答中生效；写作工具（改写 / 校对 / 总结）与视觉识别将继续保持专业严谨模式。建议在提示词中加上「避免使用动作括号和繁杂排版」，以确保 Siri 语音自然朗读不尴尬。</p>' +
+      '<div class="label">写作工具提示词（可选）</div>' +
+      '<textarea name="composePrompt" rows="2" placeholder="留空用内置：直接给成品，信息不够用【】标出">' + esc(s.composePrompt) + "</textarea>" +
+      '<div class="label">视觉智能提示词（可选）</div>' +
+      '<textarea name="visionPrompt" rows="2" placeholder="留空用内置：说明图里是什么，有文字读出来并翻译">' + esc(s.visionPrompt) + "</textarea>" +
+      '<div class="sec">接管开关</div>' +
+      sw("enableChat", "Siri 对话", "关掉后 Siri 问答原样交给官方千问", s.enableChat) +
+      sw("enableCompose", "写作工具「撰写」", "关掉后撰写原样交给官方千问", s.enableCompose) +
+      sw("enableVision", "视觉智能", "关掉后相机识图原样交给官方千问", s.enableVision) +
+      sw("enableAccount", "设置页账号名", "把千问账号名显示成「模型名 · 余额」（余额仅 DeepSeek）", s.enableAccount) +
+      '<div class="label">模型识图能力</div>' +
+      '<div class="select-wrap"><select name="canVision">' + opts([
+        ["auto", "auto（自动判断）"],
+        ["yes", "能识图"],
+        ["no", "不能识图（视觉智能不发上游）"]
+      ], canVision) + "</select></div>" +
       '<div class="label">系统通知策略</div>' +
       '<div class="select-wrap"><select name="notify">' + opts([
         ["error", "error（仅报错与官方回退时通知）"],
@@ -322,21 +413,50 @@
         ["omit", "omit（省略该字段）"]
       ], maxTokensParam) + "</select></div>" +
       '<p class="note"><b>提示：</b>auto 会自动为 OpenAI GPT-5 / o1 / o3 / o4 系列改发 max_completion_tokens（并省略固定 temperature），中转别名报 400 时也会自动兼容重试。思考模型（如 OpenAI o / GPT-5 系列、deepseek-flash）的 Token 上限同时包含思考链与正文；若开启思考模式建议调大至 1024~2048，Siri 场景建议设为 none 或 omit 以降低超时风险。最大输出填 0 表示不发送上限。</p>' +
+      '<div class="sec">自定义服务商高级选项</div>' +
+      '<div class="label">额外请求头（一行一个「名称: 值」，可选）</div>' +
+      '<textarea name="extraHeaders" rows="2" placeholder="HTTP-Referer: https://example.com" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraHeaders) + "</textarea>" +
+      '<div class="label">额外请求体参数（JSON 对象，可选）</div>' +
+      '<textarea name="extraBody" rows="2" placeholder="{&quot;enable_thinking&quot;: false}" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraBody) + "</textarea>" +
+      '<p class="note">额外请求体合并进每次对话请求，同名字段以这里为准；写在这里的认证头优先于程序自带的。</p>' +
       '<div class="row"><button type="button" class="btn" id="models">拉取模型</button>' +
       '<button type="button" class="btn" id="test">测试连接</button>' +
       '<button type="submit" class="btn primary">保存配置</button></div></div></form>' +
       usageCard() +
       '<div class="card hint"><b>用法</b>：保存后对 Siri 说「问千问，你是什么模型」走配置模型；说「问真千问，今天天气怎么样」直通官方千问。<br>' +
       "<b>注意</b>：问题会同时发给千问和你配置的模型；Key 只存在本机代理工具里，不用时关掉模块。</div>" +
+      '<div class="card"><h2>维护</h2><p class="desc">重置会清掉面板保存的全部配置（Key、模型、开关），用量统计不受影响。</p>' +
+      '<div class="row"><button type="button" class="btn" id="configReset">重置配置</button></div></div>' +
       '<div class="foot">SiriBox · 开源 MIT · 配置只存本机</div></div>' +
       "<script>" +
       "var chips=document.querySelectorAll('.chip');" +
-      "var sel=document.getElementById('modelSelect');var modelInput=document.getElementById('model');" +
-      "function setModel(v){modelInput.value=v;var found=false;" +
-      "for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===v){sel.selectedIndex=i;found=true;break;}}" +
-      "if(!found&&v){var o=document.createElement('option');o.value=v;o.textContent=v;sel.appendChild(o);sel.value=v;}}" +
-      "sel.onchange=function(){if(sel.value)modelInput.value=sel.value;};" +
-      "modelInput.oninput=function(){for(var i=0;i<sel.options.length;i++){if(sel.options[i].value===modelInput.value){sel.selectedIndex=i;return;}}sel.selectedIndex=0;};" +
+      "var modelInput=document.getElementById('model');" +
+      "var comboList=document.getElementById('modelList');" +
+      "var modelOptions=modelInput.value?[modelInput.value]:[];" +
+      "function renderCombo(){" +
+      "comboList.innerHTML='';" +
+      "if(!modelOptions.length){var e=document.createElement('div');e.className='combo-empty';" +
+      "e.textContent='还没有模型列表，先点下方「拉取模型」';comboList.appendChild(e);return;}" +
+      "modelOptions.forEach(function(id){" +
+      "var o=document.createElement('div');" +
+      "o.className='combo-opt'+(id===modelInput.value?' sel':'');" +
+      "var tick=document.createElement('span');tick.className='tick';tick.textContent='✓';" +
+      "var lab=document.createElement('span');lab.textContent=id;" +
+      "o.appendChild(tick);o.appendChild(lab);" +
+      "o.onclick=function(){setModel(id);comboList.classList.remove('open');};" +
+      "comboList.appendChild(o);});" +
+      "var selEl=comboList.querySelector('.combo-opt.sel');" +
+      "if(selEl)selEl.scrollIntoView({block:'nearest'});}" +
+      "function setModel(v){modelInput.value=v;" +
+      "if(v&&modelOptions.indexOf(v)<0)modelOptions.unshift(v);" +
+      "renderCombo();}" +
+      "document.getElementById('modelComboBtn').onclick=function(ev){ev.stopPropagation();" +
+      "renderCombo();comboList.classList.toggle('open');};" +
+      "modelInput.addEventListener('focus',function(){renderCombo();comboList.classList.add('open');});" +
+      "modelInput.addEventListener('input',function(){renderCombo();});" +
+      "document.addEventListener('click',function(ev){" +
+      "if(!document.getElementById('modelCombo').contains(ev.target))comboList.classList.remove('open');});" +
+      "renderCombo();" +
       "chips.forEach(function(c){c.onclick=function(){chips.forEach(function(x){x.classList.remove('on')});c.classList.add('on');" +
       "document.getElementById('provider').value=c.dataset.p;" +
       "if(c.dataset.e)document.getElementById('endpoint').value=c.dataset.e;" +
@@ -363,15 +483,20 @@
       "var body=new URLSearchParams(new FormData(document.getElementById('f'))).toString();" +
       "fetch('/siri-box/models',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body})" +
       ".then(function(r){return r.json()}).then(function(j){tipMsg(j.ok,j.msg);" +
-      "if(j.ok&&j.models&&j.models.length){sel.innerHTML='<option value=\"\">请选择模型（共 '+j.models.length+' 个）</option>';" +
-      "j.models.forEach(function(id){var o=document.createElement('option');o.value=id;o.textContent=id;sel.appendChild(o);});" +
-      "setModel(modelInput.value);}})" +
+      "if(j.ok&&j.models&&j.models.length){modelOptions=j.models.slice();" +
+      "if(modelInput.value&&modelOptions.indexOf(modelInput.value)<0)modelOptions.unshift(modelInput.value);" +
+      "renderCombo();comboList.classList.add('open');}})" +
       ".catch(function(e){tipMsg(false,'拉取失败：'+e);});};" +
       "document.getElementById('usageReset').onclick=function(){" +
       "if(!confirm('清零全部用量统计？'))return;" +
-      "fetch('/siri-box/usage/reset',{method:'POST'}).then(function(r){return r.json()})" +
+      "fetch('/siri-box/usage/reset',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'_token='+encodeURIComponent(document.getElementById('_token').value)}).then(function(r){return r.json()})" +
       ".then(function(j){tipMsg(j.ok,j.msg);setTimeout(function(){location.reload();},900);})" +
       ".catch(function(e){tipMsg(false,'清零失败：'+e);});};" +
+      "document.getElementById('configReset').onclick=function(){" +
+      "if(!confirm('重置全部配置？Key 也会清掉。'))return;" +
+      "fetch('/siri-box/reset',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'_token='+encodeURIComponent(document.getElementById('_token').value)}).then(function(r){return r.json()})" +
+      ".then(function(j){tipMsg(j.ok,j.msg);setTimeout(function(){location.reload();},900);})" +
+      ".catch(function(e){tipMsg(false,'重置失败：'+e);});};" +
       "</script></body></html>";
   }
   return done(200, "text/html; charset=utf-8", page(""));
