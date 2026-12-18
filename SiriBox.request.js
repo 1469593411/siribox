@@ -18,9 +18,21 @@
     return Math.max(lo, Math.min(hi, n));
   }
   function pick(v, list, def) { return list.indexOf(v) >= 0 ? v : def; }
+  // 真千问直通触发词：未配置时用默认两个，面板里清空则关闭直通
+  function triggerList(v) {
+    if (v === undefined) v = "问真千问,让真千问";
+    var arr = Array.isArray(v) ? v : String(v || "").split(/[,，、\n]/);
+    var out = [];
+    arr.forEach(function (t) {
+      t = String(t || "").trim();
+      if (t && t.length <= 30 && out.indexOf(t) < 0 && out.length < 10) out.push(t);
+    });
+    return out;
+  }
   // 归一化面板配置，旧版配置缺字段时用默认值
   function settings(cfg) {
     return {
+      passthroughTriggers: triggerList(cfg.passthroughTriggers),
       notify: pick(cfg.notify, ["error", "all", "none"], "error"),
       fallback: cfg.fallback === undefined ? true : !!cfg.fallback,
       timeoutSiri: clampNum(cfg.timeoutSiri, 7, 1, 60),
@@ -79,6 +91,48 @@
     t = t.replace(/^(帮我|帮忙|麻烦|请|替我|给我|你)?(去|来)?(问问|问一下|问下|问|请教|询问|告诉|让|叫|请|用|找|跟|对)\s*(通义千问|千问|Qwen)(大模型)?(一下|下|吧|呀|啊)?[,，、:：\s]*(帮我|给我|替我|来|去)?\s*/i, "");
     t = t.replace(/^(通义千问|千问|Qwen)(大模型)?([,，、:：]\s*|(帮我|帮忙|给我|替我)\s*[,，、:：]?\s*)/i, "");
     return t.trim() || String(text || "").trim();
+  }
+  // 真千问直通：prompt 以触发词开头时命中，返回去掉触发词后的问题
+  function matchPassthrough(text, triggers) {
+    var t = String(text || "")
+      .replace(/^\s*(嘿|hey|hi)\s*siri[,，、\s]*/i, "")
+      .replace(/^[\s,，、:：]+/, "");
+    var sorted = triggers.slice().sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < sorted.length; i++) {
+      if (t.indexOf(sorted[i]) !== 0) continue;
+      var rest = t.slice(sorted[i].length)
+        .replace(/^(一下|下|吧|呀|啊)(?=[,，、:：\s]|$)/, "")
+        .replace(/^[,，、:：\s]+/, "");
+      return { trigger: sorted[i], text: rest.trim() };
+    }
+    return null;
+  }
+  // 只看最新一条用户消息；命中且有正文时就地改写该消息的 prompt
+  function passthrough(body, triggers) {
+    if (!triggers.length) return null;
+    var input = Array.isArray(body && body.input) ? body.input : [];
+    for (var i = input.length - 1; i >= 0; i--) {
+      var item = input[i];
+      if (!item || item.type !== "message" || !item.message) continue;
+      if (item.message.role === "assistant") continue;
+      var content = item.message.content;
+      if (typeof content === "string") {
+        var m = matchPassthrough(content, triggers);
+        if (m && m.text) item.message.content = m.text;
+        return m;
+      }
+      if (Array.isArray(content)) {
+        for (var j = 0; j < content.length; j++) {
+          var part = content[j];
+          if (!part || typeof part.text !== "string" || !part.text.trim()) continue;
+          var hit = matchPassthrough(part.text, triggers);
+          if (hit && hit.text) part.text = hit.text;
+          return hit;
+        }
+      }
+      return null;
+    }
+    return null;
   }
   function unwrap(text) {
     if (!/^\s*\{/.test(text)) return text;
@@ -187,6 +241,13 @@
   if (!body || !Array.isArray(body.input)) return finish({});
   var cfg = read();
   var opt = settings(cfg);
+  // 真千问直通优先于模型配置：命中触发词就去掉触发词、放行原请求给官方千问，
+  // 不走配置模型、不计用量；只说了触发词没正文时原样放行
+  var pass = passthrough(body, opt.passthroughTriggers);
+  if (pass) {
+    notify(opt, "ok", "已直通官方千问", pass.text || pass.trigger);
+    return finish(pass.text ? { body: JSON.stringify(body) } : {});
+  }
   var resumedMatch = /\/v1\/sessions\/([^/?#]+)\/responses/.exec(req.url || "");
   var resumed = !!resumedMatch, sessionId = resumedMatch ? resumedMatch[1] : "";
   // 先不带系统提示词组消息以判断场景；自定义提示词仅 Siri 对话生效，

@@ -151,6 +151,19 @@
     return Math.max(lo, Math.min(hi, n));
   }
   function pick(v, list, def) { return list.indexOf(v) >= 0 ? v : def; }
+  // 真千问直通触发词：未配置时显示默认两个，清空保存则关闭直通
+  function triggerText(v) {
+    if (v === undefined) return "问真千问,让真千问";
+    return Array.isArray(v) ? v.join(",") : String(v || "");
+  }
+  function normalizeTriggers(v) {
+    var out = [];
+    String(v || "").split(/[,，、\n]/).forEach(function (t) {
+      t = t.trim();
+      if (t && t.length <= 30 && out.indexOf(t) < 0 && out.length < 10) out.push(t);
+    });
+    return out.join(",");
+  }
 
   if (isRoute("save") && (req.method || "").toUpperCase() === "POST") {
     var s = parseForm(req.body);
@@ -158,6 +171,7 @@
       provider: s.provider || "gemini", endpoint: (s.endpoint || "").trim(),
       key: (s.key || "").trim(), model: (s.model || "").trim(),
       system: (s.system || "").trim(),
+      passthroughTriggers: normalizeTriggers(s.passthroughTriggers),
       notify: pick(s.notify, ["error", "all", "none"], "error"),
       fallback: s.fallback === "on" || s.fallback === "true",
       timeoutSiri: clampNum(s.timeoutSiri, 7, 1, 60),
@@ -178,6 +192,7 @@
     }).join("");
     var preset = PRESETS.filter(function (p) { return p[0] === cur; })[0] || PRESETS[0];
     var model = s.model || preset[3];
+    var passthroughTriggers = triggerText(s.passthroughTriggers);
     var notify = pick(s.notify, ["error", "all", "none"], "error");
     var fallback = s.fallback === undefined ? true : !!s.fallback;
     var timeoutSiri = clampNum(s.timeoutSiri, 7, 1, 60);
@@ -274,6 +289,9 @@
       '<div class="switch-row"><div class="switch-txt"><div class="t">官方千问回退 (Official Fallback)</div>' +
       '<div class="d">上游模型超时或出错时，自动放行官方千问回包保证功能可用</div></div>' +
       '<label class="switch"><input type="checkbox" name="fallback" value="on"' + (fallback ? " checked" : "") + '><span class="track"></span></label></div>' +
+      '<div class="label">真千问直通触发词</div>' +
+      '<input name="passthroughTriggers" value="' + esc(passthroughTriggers) + '" placeholder="问真千问,让真千问" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<p class="note"><b>想问官方千问时</b>，以触发词开头提问即可，如「问真千问，今天天气怎么样」。触发词会被去掉，问题原样发给官方千问，不走上方配置的模型，也不计入本地用量。多个触发词用逗号分隔，留空关闭直通。</p>' +
       '<div class="sec">场景等待超时设置（秒）</div>' +
       '<div class="grid3">' +
       '<div><div class="label">Siri 问答</div><input name="timeoutSiri" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutSiri + '"></div>' +
@@ -308,7 +326,7 @@
       '<button type="button" class="btn" id="test">测试连接</button>' +
       '<button type="submit" class="btn primary">保存配置</button></div></div></form>' +
       usageCard() +
-      '<div class="card hint"><b>用法</b>：保存后对 Siri 说「问千问，你是什么模型」。<br>' +
+      '<div class="card hint"><b>用法</b>：保存后对 Siri 说「问千问，你是什么模型」走配置模型；说「问真千问，今天天气怎么样」直通官方千问。<br>' +
       "<b>注意</b>：问题会同时发给千问和你配置的模型；Key 只存在本机代理工具里，不用时关掉模块。</div>" +
       '<div class="foot">SiriBox · 开源 MIT · 配置只存本机</div></div>' +
       "<script>" +
