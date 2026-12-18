@@ -145,12 +145,27 @@
     return done(200, "application/json", JSON.stringify({ ok: true, msg: "用量统计已清零" }));
   }
 
+  function clampNum(v, def, lo, hi) {
+    var n = parseInt(v, 10);
+    if (isNaN(n)) n = def;
+    return Math.max(lo, Math.min(hi, n));
+  }
+  function pick(v, list, def) { return list.indexOf(v) >= 0 ? v : def; }
+
   if (isRoute("save") && (req.method || "").toUpperCase() === "POST") {
     var s = parseForm(req.body);
     $persistentStore.write(JSON.stringify({
       provider: s.provider || "gemini", endpoint: (s.endpoint || "").trim(),
       key: (s.key || "").trim(), model: (s.model || "").trim(),
-      system: (s.system || "").trim()
+      system: (s.system || "").trim(),
+      notify: pick(s.notify, ["error", "all", "none"], "error"),
+      fallback: s.fallback === "on" || s.fallback === "true",
+      timeoutSiri: clampNum(s.timeoutSiri, 7, 1, 60),
+      timeoutWriting: clampNum(s.timeoutWriting, 15, 1, 60),
+      timeoutVision: clampNum(s.timeoutVision, 10, 1, 60),
+      reasoningEffort: pick(s.reasoningEffort, ["omit", "minimal", "low", "medium", "high", "xhigh"], "low"),
+      maxTokens: clampNum(s.maxTokens, 400, 0, 100000),
+      maxTokensParam: pick(s.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto")
     }), KEY);
     return done(200, "text/html; charset=utf-8", page("已保存，对 Siri 说「问千问，你是什么模型」验证"));
   }
@@ -163,6 +178,19 @@
     }).join("");
     var preset = PRESETS.filter(function (p) { return p[0] === cur; })[0] || PRESETS[0];
     var model = s.model || preset[3];
+    var notify = pick(s.notify, ["error", "all", "none"], "error");
+    var fallback = s.fallback === undefined ? true : !!s.fallback;
+    var timeoutSiri = clampNum(s.timeoutSiri, 7, 1, 60);
+    var timeoutWriting = clampNum(s.timeoutWriting, 15, 1, 60);
+    var timeoutVision = clampNum(s.timeoutVision, 10, 1, 60);
+    var reasoningEffort = pick(s.reasoningEffort, ["omit", "minimal", "low", "medium", "high", "xhigh"], "low");
+    var maxTokens = clampNum(s.maxTokens, 400, 0, 100000);
+    var maxTokensParam = pick(s.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto");
+    function opts(list, curVal) {
+      return list.map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === curVal ? " selected" : "") + ">" + o[1] + "</option>";
+      }).join("");
+    }
     var css =
       ":root{--bg:#f2f4f8;--card:#fff;--text:#111827;--sub:#6b7280;--line:#e5e7eb;--field:#f9fafb;--accent:#2563eb;--accent2:#7c3aed}" +
       "@media(prefers-color-scheme:dark){:root{--bg:#0b0f17;--card:#151b28;--text:#f3f4f6;--sub:#9ca3af;--line:#263044;--field:#0f1622}}" +
@@ -198,7 +226,21 @@
       ".stat-d{font-size:13px;color:var(--sub);line-height:1.7}" +
       ".urow{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}" +
       ".umodel{color:var(--text);font-weight:600;word-break:break-all}" +
-      ".foot{text-align:center;color:var(--sub);font-size:12px;margin-top:6px}";
+      ".foot{text-align:center;color:var(--sub);font-size:12px;margin-top:6px}" +
+      ".note{margin:10px 0 0;color:var(--sub);font-size:13px;line-height:1.7}" +
+      ".note b{color:var(--text)}" +
+      ".sec{margin:24px 0 4px;font-size:16px;font-weight:700}" +
+      ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}" +
+      ".grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}" +
+      "@media(max-width:420px){.grid2{grid-template-columns:1fr}}" +
+      ".switch-row{display:flex;align-items:center;gap:14px;background:var(--field);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}" +
+      ".switch-txt{flex:1}.switch-txt .t{font-size:16px;font-weight:700}.switch-txt .d{margin-top:4px;color:var(--sub);font-size:13px;line-height:1.6}" +
+      ".switch{position:relative;flex:none;width:56px;height:32px}" +
+      ".switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}" +
+      ".switch .track{position:absolute;inset:0;border-radius:999px;background:#c7ccd6;transition:background .2s;pointer-events:none}" +
+      ".switch .track:after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(15,23,42,.25);transition:transform .2s}" +
+      ".switch input:checked + .track{background:linear-gradient(135deg,var(--accent),var(--accent2))}" +
+      ".switch input:checked + .track:after{transform:translateX(24px)}";
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
       '<div class="hero"><div class="hero-in"><div class="logo">S</div><div><h1>Siri 大模型</h1>' +
@@ -221,7 +263,47 @@
       '<div class="label">模型名（可手动输入）</div>' +
       '<input name="model" id="model" value="' + esc(model) + '" placeholder="gemini-helium" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<div class="label">系统提示词（可选）</div>' +
-      '<textarea name="system" rows="2" placeholder="你是 Siri，回答简洁口语化">' + esc(s.system) + "</textarea>" +
+      '<textarea name="system" rows="3" placeholder="你是 Siri，回答简洁口语化，适合语音播报">' + esc(s.system) + "</textarea>" +
+      '<p class="note"><b>提示：</b>此提示词仅在 Siri 对话问答中生效；写作工具（改写 / 校对 / 总结）与视觉识别将继续保持专业严谨模式。建议在提示词中加上「避免使用动作括号和繁杂排版」，以确保 Siri 语音自然朗读不尴尬。</p>' +
+      '<div class="label">系统通知策略</div>' +
+      '<div class="select-wrap"><select name="notify">' + opts([
+        ["error", "error（仅报错与官方回退时通知）"],
+        ["all", "all（每次对话都通知）"],
+        ["none", "none（不通知）"]
+      ], notify) + "</select></div>" +
+      '<div class="switch-row"><div class="switch-txt"><div class="t">官方千问回退 (Official Fallback)</div>' +
+      '<div class="d">上游模型超时或出错时，自动放行官方千问回包保证功能可用</div></div>' +
+      '<label class="switch"><input type="checkbox" name="fallback" value="on"' + (fallback ? " checked" : "") + '><span class="track"></span></label></div>' +
+      '<div class="sec">场景等待超时设置（秒）</div>' +
+      '<div class="grid3">' +
+      '<div><div class="label">Siri 问答</div><input name="timeoutSiri" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutSiri + '"></div>' +
+      '<div><div class="label">写作工具</div><input name="timeoutWriting" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutWriting + '"></div>' +
+      '<div><div class="label">视觉相机</div><input name="timeoutVision" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutVision + '"></div>' +
+      "</div>" +
+      '<p class="note">超过等待时间仍未拿到上游回复时，按上方回退开关处理：开则放行官方千问，关则由 Siri 念出失败原因。Siri 场景等待窗口较短，建议选首字延迟低的模型。</p>' +
+      '<div class="sec">高级生成参数</div>' +
+      '<div class="grid2">' +
+      '<div><div class="label">思考强度 (reasoning_effort)</div>' +
+      '<div class="select-wrap"><select name="reasoningEffort">' + opts([
+        ["omit", "omit（不发送）"],
+        ["minimal", "minimal（极低）"],
+        ["low", "low（轻度思考 · 默认）"],
+        ["medium", "medium（中度思考）"],
+        ["high", "high（深度思考）"],
+        ["xhigh", "xhigh（最高强度）"]
+      ], reasoningEffort) + "</select></div></div>" +
+      '<div><div class="label">最大输出 Token (max_tokens)</div>' +
+      '<input name="maxTokens" type="number" inputmode="numeric" min="0" max="100000" value="' + maxTokens + '"></div>' +
+      "</div>" +
+      '<div class="label">Token 上限字段 (max_tokens_param)</div>' +
+      '<div class="select-wrap"><select name="maxTokensParam">' + opts([
+        ["auto", "auto（自动识别 · 推荐）"],
+        ["max_tokens", "max_tokens（传统字段）"],
+        ["max_completion_tokens", "max_completion_tokens（新字段）"],
+        ["none", "none（不发送上限）"],
+        ["omit", "omit（省略该字段）"]
+      ], maxTokensParam) + "</select></div>" +
+      '<p class="note"><b>提示：</b>auto 会自动为 OpenAI GPT-5 / o1 / o3 / o4 系列改发 max_completion_tokens（并省略固定 temperature），中转别名报 400 时也会自动兼容重试。思考模型（如 OpenAI o / GPT-5 系列、deepseek-flash）的 Token 上限同时包含思考链与正文；若开启思考模式建议调大至 1024~2048，Siri 场景建议设为 none 或 omit 以降低超时风险。最大输出填 0 表示不发送上限。</p>' +
       '<div class="row"><button type="button" class="btn" id="models">拉取模型</button>' +
       '<button type="button" class="btn" id="test">测试连接</button>' +
       '<button type="submit" class="btn primary">保存配置</button></div></div></form>' +
