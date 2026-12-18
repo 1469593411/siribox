@@ -1,0 +1,157 @@
+// SiriBox 对话脚本（开源 MIT）：拦截千问 Siri 请求，转发到用户配置的 OpenAI 兼容模型，
+// 按千问 SSE 格式返回。配置读持久化键 SiriBoxSettings。
+(function () {
+  var KEY = "SiriBoxSettings";
+  var UKEY = "SiriBoxUsage";
+  var req = typeof $request !== "undefined" ? $request : {};
+  var finished = false;
+  function finish(payload) { if (!finished) { finished = true; $done(payload); } }
+  function read() { try { return JSON.parse($persistentStore.read(KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function chatUrl(endpoint) {
+    var u = String(endpoint || "").trim().replace(/\/+$/, "");
+    if (!u) return "";
+    return /\/chat\/completions$/i.test(u) ? u : u + "/chat/completions";
+  }
+  function hex(n) { var s = ""; for (var i = 0; i < n; i++) s += "0123456789abcdef"[Math.floor(Math.random() * 16)]; return s; }
+  function uuid() { return hex(8) + "-" + hex(4) + "-4" + hex(3) + "-" + "89ab"[Math.floor(Math.random() * 4)] + hex(3) + "-" + hex(12); }
+
+  // 去掉唤起词：「嘿 Siri」「问千问」「让千问」等，只处理开头
+  function clean(text) {
+    var t = String(text || "").replace(/^\s*(嘿|hey|hi)\s*siri[,，、\s]*/i, "");
+    t = t.replace(/^(帮我|帮忙|麻烦|请|替我|给我|你)?(去|来)?(问问|问一下|问下|问|请教|询问|告诉|让|叫|请|用|找|跟|对)\s*(通义千问|千问|Qwen)(大模型)?(一下|下|吧|呀|啊)?[,，、:：\s]*(帮我|给我|替我|来|去)?\s*/i, "");
+    t = t.replace(/^(通义千问|千问|Qwen)(大模型)?([,，、:：]\s*|(帮我|帮忙|给我|替我)\s*[,，、:：]?\s*)/i, "");
+    return t.trim() || String(text || "").trim();
+  }
+  function unwrap(text) {
+    if (!/^\s*\{/.test(text)) return text;
+    try {
+      var j = JSON.parse(text);
+      if (typeof j.content === "string" && (Array.isArray(j.suggestions) || typeof j.summary === "string")) return j.content;
+      if (typeof j.body === "string" && Array.isArray(j.refinements)) return j.body;
+    } catch (e) {}
+    return text;
+  }
+  // 千问 input -> OpenAI messages
+  function toMessages(body, system) {
+    var msgs = [];
+    if (system) msgs.push({ role: "system", content: system });
+    var input = Array.isArray(body && body.input) ? body.input : [];
+    input.forEach(function (item) {
+      if (!item || item.type !== "message" || !item.message) return;
+      var role = item.message.role === "assistant" ? "assistant" : "user";
+      var content = item.message.content;
+      var parts = [];
+      (typeof content === "string" ? [{ text: content }] : Array.isArray(content) ? content : []).forEach(function (part) {
+        if (part && part.type === "image_url" && part.image_url && typeof part.image_url.url === "string") {
+          parts.push({ type: "image_url", image_url: { url: part.image_url.url } });
+        } else if (part && typeof part.text === "string" && part.text.trim()) {
+          parts.push({ type: "text", text: role === "assistant" ? unwrap(part.text) : clean(part.text) });
+        }
+      });
+      if (!parts.length) return;
+      if (parts.length === 1 && parts[0].type === "text") msgs.push({ role: role, content: parts[0].text });
+      else msgs.push({ role: role, content: parts });
+    });
+    return msgs;
+  }
+  function summaryOf(msgs) {
+    for (var i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role !== "user") continue;
+      var c = msgs[i].content;
+      var t = typeof c === "string" ? c : (c.filter(function (p) { return p.type === "text"; })[0] || {}).text || "";
+      if (t) return Array.from(t.split("\n")[0]).slice(0, 20).join("");
+    }
+    return "对话";
+  }
+  // 千问 SSE 信封：事件名双重包装 {"<事件名>":载荷,"type":"<事件名>"}
+  function frame(name, payload) {
+    var o = {}; o[name] = payload; o.type = name;
+    return "event: " + name + "\ndata: " + JSON.stringify(o) + "\n\n";
+  }
+  function sseBody(answer, summary, resumed, sessionId) {
+    var now = Math.floor(Date.now() / 1000);
+    var sid = sessionId || ("sess_" + uuid());
+    var rid = "resp_" + uuid().replace(/-/g, "");
+    var cid = "choice_" + uuid();
+    var model = "qwenapp-apple-tqa";
+    var full = JSON.stringify({ content: answer, suggestions: ["", "", ""], summary: summary });
+    var textPart = { text: { annotations: [], value: full }, type: "text" };
+    var message = { type: "message", message: { role: "assistant", content: [textPart] } };
+    var completed = { output: [message], moderation: [], id: cid, continue_url: "https://oauth2-open.qianwen.com", status: "completed" };
+    var out = "";
+    if (!resumed) out += frame("session.created", { expires_at: now + 600, expires_after: { seconds: 600, anchor: "last_active_at" }, last_active_at: now, created_at: now, id: sid, object: "session" });
+    out += frame("session.response.created", { notices: [], session_id: sid, created_at: now, model: model, id: rid, choices: [], object: "session.response" });
+    out += frame("session.response.choices[].added", { index: 0, choice: { output: [], id: cid, continue_url: completed.continue_url, status: "incomplete" } });
+    out += frame("session.response.choices[].items[].added", { choice_index: 0, item: { type: "message", message: { role: "assistant", content: [] } }, index: 0 });
+    out += frame("session.response.choices[].items[].message.content[].added", { item_index: 0, choice_index: 0, index: 0, content: { text: { annotations: [], value: "" }, type: "text" } });
+    var chars = Array.from(full);
+    for (var i = 0; i < chars.length; i += 40) {
+      out += frame("session.response.choices[].items[].message.content[].text.value.delta",
+        { item_index: 0, choice_index: 0, content_index: 0, delta: chars.slice(i, i + 40).join("") });
+    }
+    out += frame("session.response.choices[].items[].message.content[].text.value.done", { item_index: 0, choice_index: 0, content_index: 0, value: full });
+    out += frame("session.response.choices[].items[].message.content[].done", { item_index: 0, choice_index: 0, index: 0, content: textPart });
+    out += frame("session.response.choices[].items[].done", { choice_index: 0, item: message, index: 0 });
+    out += frame("session.response.choices[].completed", { index: 0, choice: completed });
+    out += frame("session.response.choices[].done", { index: 0, choice: completed });
+    out += frame("session.response.done", { notices: [], session_id: sid, created_at: now, model: model, id: rid, choices: [completed], object: "session.response" });
+    return out;
+  }
+  // 记录一次用量：上游 usage 的 prompt/completion tokens，按天+总计+模型累计
+  function recordUsage(model, usage) {
+    try {
+      var p = Math.max(0, Math.round((usage && (usage.prompt_tokens != null ? usage.prompt_tokens : usage.input_tokens)) || 0));
+      var c = Math.max(0, Math.round((usage && (usage.completion_tokens != null ? usage.completion_tokens : usage.output_tokens)) || 0));
+      var u = {};
+      try { u = JSON.parse($persistentStore.read(UKEY) || "{}") || {}; } catch (e) {}
+      if (!u.total) u.total = { req: 0, p: 0, c: 0, models: {} };
+      if (!u.days) u.days = {};
+      var d = new Date();
+      var day = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
+      if (!u.days[day]) u.days[day] = { req: 0, p: 0, c: 0, models: {} };
+      [u.total, u.days[day]].forEach(function (bucket) {
+        bucket.req += 1; bucket.p += p; bucket.c += c;
+        if (!bucket.models) bucket.models = {};
+        var m = bucket.models[model] || (bucket.models[model] = { req: 0, p: 0, c: 0 });
+        m.req += 1; m.p += p; m.c += c;
+      });
+      var keys = Object.keys(u.days).sort(); // 只留最近 60 天，防无限膨胀
+      while (keys.length > 60) delete u.days[keys.shift()];
+      $persistentStore.write(JSON.stringify(u), UKEY);
+    } catch (e) {}
+  }
+  function reply(answer, summary, resumed, sessionId) {
+    finish({ response: { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" }, body: sseBody(answer, summary, resumed, sessionId) } });
+  }
+
+  var body;
+  try { body = JSON.parse(req.body || ""); } catch (e) { return finish({}); } // 不是 Siri 格式，放行给千问
+  if (!body || !Array.isArray(body.input)) return finish({});
+  var cfg = read();
+  var resumedMatch = /\/v1\/sessions\/([^/?#]+)\/responses/.exec(req.url || "");
+  var resumed = !!resumedMatch, sessionId = resumedMatch ? resumedMatch[1] : "";
+  var system = cfg.system || "你是 Siri 的大模型助手，回答简洁、口语化，适合朗读。";
+  var msgs = toMessages(body, system);
+  var summary = summaryOf(msgs);
+  var target = chatUrl(cfg.endpoint);
+  if (!target || !cfg.key || !cfg.model) {
+    return reply("还没配置好。请打开 siri.box 面板，或到 iOS 设置 > 千问 > 反馈与申诉，填好接口地址、API Key 和模型名并保存。", summary, resumed, sessionId);
+  }
+  $httpClient.post({
+    url: target, timeout: 60,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + cfg.key },
+    body: JSON.stringify({ model: cfg.model, messages: msgs })
+  }, function (err, resp, data) {
+    if (err) return reply("请求模型失败：网络错误 " + err + "。检查节点和接口地址。", summary, resumed, sessionId);
+    var status = resp && resp.status;
+    var json = null;
+    try { json = JSON.parse(data); } catch (e) {}
+    var content = json && json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
+    if (status >= 200 && status < 300 && typeof content === "string" && content) {
+      recordUsage(cfg.model, json.usage); // 无 usage 字段时只记请求次数，token 记 0
+      return reply(content, summary, resumed, sessionId);
+    }
+    var detail = (json && json.error && json.error.message) || String(data || "").slice(0, 200);
+    reply("请求模型失败：HTTP " + status + " " + detail + "。检查 Key 和模型名。", summary, resumed, sessionId);
+  });
+})();

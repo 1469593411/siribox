@@ -1,0 +1,25 @@
+#!name=SiriBox 大模型
+#!desc=国行 Siri 换大模型：拦截千问请求转发到你配置的 OpenAI 兼容模型。面板：Safari 打开 http://siri.box，或 iOS 设置 > 千问 > 反馈与申诉。开源 MIT，脚本在公开仓库，可 fork 自行托管。
+#!author=SiriBox contributors
+#!system=ios
+#!category=AI
+#!version=2.0.0
+
+# Fork 自行托管时：把下面两条 script-path 的仓库地址换成你自己的（见 README「Fork 后改哪几处」）。
+# 当前默认地址指向项目维护者的公开仓库；脚本只请求你面板里配置的模型接口，不含任何 Key。
+
+[General]
+force-http-engine-hosts = %APPEND% siri.box, *.siri.box
+
+[Host]
+siri.box = 198.18.41.231
+
+[Rule]
+DOMAIN-SUFFIX,siri.box,DIRECT
+
+[Script]
+SiriBox.request = type=http-request,pattern=^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:[\w-]+\/)?responses(?:\?.*)?$,script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.request.js,requires-body=true,max-size=4194304,timeout=70,engine=webview
+SiriBox.panel = type=http-request,pattern=^https?:\/\/(?:siri\.box(?:\/.*)?|oauth2-open\.qianwen\.com(?:\/gateway\/oauth\/banned(?:\?.*)?|\/siri-box\/.*))$,script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.panel.js,requires-body=true,max-size=262144,timeout=30,engine=webview
+
+[MITM]
+hostname = %APPEND% prod-yabuli.qianwen.com, oauth2-open.qianwen.com, siri.box, *.siri.box

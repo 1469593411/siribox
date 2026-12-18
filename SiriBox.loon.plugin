@@ -1,0 +1,16 @@
+#!name=SiriBox 大模型
+#!desc=国行 Siri 换大模型：拦截千问请求转发到你配置的 OpenAI 兼容模型。面板：iOS 设置 > 千问 > 反馈与申诉。开源 MIT。
+#!author=SiriBox contributors
+#!system=ios
+#!category=AI
+#!version=2.0.0
+
+# Loon 插件（未真机实测）。Fork 自行托管时把两条 script-path 换成你自己的仓库地址。
+# Loon 下假域名面板 siri.box 可能不生效，面板请走「反馈与申诉」入口。
+
+[Script]
+http-request ^https:\/\/prod-yabuli\.qianwen\.com\/v1\/sessions\/(?:[\w-]+\/)?responses(?:\?.*)?$ script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.request.js, requires-body=true, timeout=70, tag=SiriBox.request
+http-request ^https?:\/\/oauth2-open\.qianwen\.com(?:\/gateway\/oauth\/banned(?:\?.*)?|\/siri-box\/.*)$ script-path=https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.panel.js, requires-body=true, timeout=30, tag=SiriBox.panel
+
+[Mitm]
+hostname = prod-yabuli.qianwen.com, oauth2-open.qianwen.com
