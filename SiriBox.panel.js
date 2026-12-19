@@ -334,14 +334,17 @@
       ".grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}" +
       ".grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}" +
       "@media(max-width:420px){.grid2{grid-template-columns:1fr}}" +
-      ".switch-row{display:flex;align-items:center;gap:14px;background:var(--field);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:16px}" +
-      ".switch-txt{flex:1}.switch-txt .t{font-size:16px;font-weight:700}.switch-txt .d{margin-top:4px;color:var(--sub);font-size:13px;line-height:1.6}" +
-      ".switch{position:relative;flex:none;width:56px;height:32px}" +
-      ".switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}" +
+      ".switch-group{background:var(--field);border:1px solid var(--line);border-radius:14px;margin-top:10px;overflow:hidden}" +
+      ".switch-group .switch-row{background:transparent;border:0;border-radius:0;margin-top:0}" +
+      ".switch-group .switch-row + .switch-row{border-top:1px solid var(--line)}" +
+      ".switch-row{display:flex;align-items:center;gap:12px;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:11px 14px;margin-top:10px;min-height:56px}" +
+      ".switch-txt{flex:1;min-width:0}.switch-txt .t{font-size:15px;font-weight:600;line-height:1.35}.switch-txt .d{margin-top:2px;color:var(--sub);font-size:12px;line-height:1.45}" +
+      ".switch{position:relative;flex:none;width:51px;height:31px}" +
+      ".switch input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;cursor:pointer}" +
       ".switch .track{position:absolute;inset:0;border-radius:999px;background:#c7ccd6;transition:background .2s;pointer-events:none}" +
-      ".switch .track:after{content:'';position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(15,23,42,.25);transition:transform .2s}" +
+      ".switch .track:after{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(15,23,42,.25);transition:transform .2s}" +
       ".switch input:checked + .track{background:linear-gradient(135deg,var(--accent),var(--accent2))}" +
-      ".switch input:checked + .track:after{transform:translateX(24px)}";
+      ".switch input:checked + .track:after{transform:translateX(20px)}";
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
       '<div class="hero"><div class="hero-in"><div class="logo">S</div><div><h1>Siri 大模型</h1>' +
@@ -373,12 +376,12 @@
       '<textarea name="composePrompt" rows="2" placeholder="留空用内置：直接给成品，信息不够用【】标出">' + esc(s.composePrompt) + "</textarea>" +
       '<div class="label">视觉智能提示词（可选）</div>' +
       '<textarea name="visionPrompt" rows="2" placeholder="留空用内置：说明图里是什么，有文字读出来并翻译">' + esc(s.visionPrompt) + "</textarea>" +
-      '<div class="sec">接管开关</div>' +
+      '<div class="sec">接管开关</div><div class="switch-group">' +
       sw("enableChat", "Siri 对话", "关掉后 Siri 问答原样交给官方千问", s.enableChat) +
       sw("enableCompose", "写作工具「撰写」", "关掉后撰写原样交给官方千问", s.enableCompose) +
       sw("enableVision", "视觉智能", "关掉后相机识图原样交给官方千问", s.enableVision) +
       sw("enableAccount", "设置页账号名", "把千问账号名显示成「模型名 · 余额」（余额仅 DeepSeek）", s.enableAccount) +
-      '<div class="sec">画图与联网搜索</div>' +
+      '</div><div class="sec">画图与联网搜索</div>' +
       sw("enableImage", "Siri 画图", "说「画一张…」时调用图片生成接口（OpenAI 兼容 images/generations）", s.enableImage === true) +
       '<div class="label">画图模型</div>' +
       '<input name="imageModel" value="' + esc(s.imageModel || "") + '" placeholder="gpt-image-1（留空用默认）" autocapitalize="off" autocorrect="off" spellcheck="false">' +
