@@ -90,7 +90,7 @@ endpoint 填完整 `.../chat/completions` 或只填 `.../v1` 都可以。Key 只
 
 ## 从旧版本迁移
 
-早期版本的用户：删掉旧模块，重新导入 `SiriBox.sgmodule`，面板地址改为 http://siri.box，配置（Key/模型）需在面板重新填一次保存，用量统计从零开始。
+早期版本的用户：删掉旧模块，重新导入 https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.sgmodule，面板地址改为 http://siri.box，配置（Key/模型）需在面板重新填一次保存，用量统计从零开始。
 
 ## 许可证
 
