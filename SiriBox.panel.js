@@ -390,7 +390,14 @@
       ".switch-grid .switch-row{flex-direction:column;align-items:flex-start;gap:10px;margin-top:0;min-height:118px;padding:13px 14px;border-radius:16px;background:linear-gradient(160deg,rgba(37,99,235,.07),rgba(219,39,119,.05)),var(--field)}" +
       ".switch-grid .switch-txt .t{font-size:15px}" +
       ".switch-grid .switch-txt .d{font-size:11.5px;line-height:1.5}" +
-      ".switch-grid .switch{margin-top:auto}";
+      ".switch-grid .switch{margin-top:auto}" +
+      ".fold-head{display:flex;align-items:center;gap:8px;width:100%;margin:20px 0 0;padding:13px 14px;border:1px solid var(--border);border-radius:14px;background:linear-gradient(160deg,rgba(37,99,235,.07),rgba(219,39,119,.05)),var(--field);color:var(--text);font-size:15px;font-weight:700;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}" +
+      ".fold-head .fold-hint{margin-left:auto;font-size:12px;font-weight:500;color:var(--sub)}" +
+      ".fold-head .fold-chev{display:inline-block;transition:transform .25s;color:var(--sub);font-size:13px}" +
+      ".fold-head.open .fold-chev{transform:rotate(180deg)}" +
+      ".fold-body{display:none}" +
+      ".fold-body.open{display:block;animation:cardIn .25s ease both}" +
+      "@media(prefers-reduced-motion:reduce){.fold-body.open{animation:none}.fold-head .fold-chev{transition:none}}";
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
       '<div class="hero"><div class="hero-in"><div class="logo">' + '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">' + '<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2z" fill="#fff"/>' + '<circle cx="19" cy="18" r="2" fill="rgba(255,255,255,.85)"/></svg></div><div><h1>Siri 大模型</h1>' +
@@ -415,6 +422,8 @@
       '<div class="combo-list" id="modelList"></div></div>' +
       '<button type="button" class="fetch-btn" id="models">拉取模型</button></div>' +
       '<p class="note">点模型框右侧「拉取模型」获取列表，再点框内箭头展开选择，当前选中的模型会高亮打勾；也可以直接在框里手动改模型名。</p>' +
+      '<button type="button" class="fold-head" id="promptToggle" aria-expanded="false" aria-controls="promptBody"><span>提示词设置（可选）</span><span class="fold-hint" id="promptHint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="promptBody">' +
       '<div class="label">系统提示词（可选）</div>' +
       '<textarea name="system" rows="3" placeholder="你是 Siri，回答简洁口语化，适合语音播报">' + esc(s.system) + "</textarea>" +
       '<p class="note"><b>提示：</b>此提示词仅在 Siri 对话问答中生效；写作工具（改写 / 校对 / 总结）与视觉识别将继续保持专业严谨模式。建议在提示词中加上「避免使用动作括号和繁杂排版」，以确保 Siri 语音自然朗读不尴尬。</p>' +
@@ -422,6 +431,7 @@
       '<textarea name="composePrompt" rows="2" placeholder="留空用内置：直接给成品，信息不够用【】标出">' + esc(s.composePrompt) + "</textarea>" +
       '<div class="label">视觉智能提示词（可选）</div>' +
       '<textarea name="visionPrompt" rows="2" placeholder="留空用内置：说明图里是什么，有文字读出来并翻译">' + esc(s.visionPrompt) + "</textarea>" +
+      '</div>' +
       '<div class="sec">接管开关</div><div class="switch-grid">' +
       sw("enableChat", "Siri 对话", "关掉后 Siri 问答原样交给官方千问", s.enableChat) +
       sw("enableCompose", "写作工具「撰写」", "关掉后撰写原样交给官方千问", s.enableCompose) +
@@ -533,6 +543,10 @@
       "document.addEventListener('click',function(ev){" +
       "if(!document.getElementById('modelCombo').contains(ev.target))comboList.classList.remove('open');});" +
       "renderCombo();" +
+      "document.getElementById('promptToggle').onclick=function(){" +
+      "var b=document.getElementById('promptBody');var open=b.classList.toggle('open');" +
+      "this.classList.toggle('open',open);this.setAttribute('aria-expanded',open?'true':'false');" +
+      "document.getElementById('promptHint').textContent=open?'点击合上':'点击展开';};" +
       "chips.forEach(function(c){c.onclick=function(){chips.forEach(function(x){x.classList.remove('on')});c.classList.add('on');" +
       "document.getElementById('provider').value=c.dataset.p;" +
       "if(c.dataset.e)document.getElementById('endpoint').value=c.dataset.e;" +
