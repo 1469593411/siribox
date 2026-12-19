@@ -297,7 +297,10 @@
     var s = read();
     var cur = s.provider || "gemini";
     var chips = PRESETS.map(function (p) {
-      return '<option value="' + p[0] + '" data-e="' + esc(p[2]) + '" data-m="' + esc(p[3]) + '"' + (cur === p[0] ? " selected" : "") + ">" + p[1] + "</option>";
+      var on = cur === p[0];
+      return '<button type="button" class="chip' + (on ? " on" : "") + '" data-v="' + esc(p[0]) +
+        '" data-e="' + esc(p[2]) + '" data-m="' + esc(p[3]) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+        '<span class="chip-dot"></span><span class="chip-name">' + esc(p[1]) + '</span><span class="chip-check">✓</span></button>';
     }).join("");
     var preset = PRESETS.filter(function (p) { return p[0] === cur; })[0] || PRESETS[0];
     var model = s.model || preset[3];
@@ -489,9 +492,23 @@
       ".label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--text);margin:18px 0 8px}" +
       ".label em{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;font-size:11px;font-weight:800;color:var(--accent2);background:rgba(124,58,237,.12)}" +
       "input,textarea,select{border-radius:14px;padding:14px;font-size:15.5px}" +
-      ".chips{gap:9px}" +
-      ".chip{padding:10px 16px;font-size:14.5px;border-radius:14px}" +
-      ".chip.on{transform:translateY(-1px)}" +
+      ".chips{gap:8px;padding:4px 0 2px}" +
+      ".chip{display:inline-flex;align-items:center;gap:7px;padding:10px 14px;font-family:inherit;font-size:14.5px;font-weight:600;line-height:1;border-radius:999px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.65),rgba(255,255,255,0)),var(--field);color:var(--text);cursor:pointer;box-shadow:0 3px 10px rgba(30,41,82,.06);transition:transform .15s,box-shadow .15s,background .15s,color .15s,border-color .15s}" +
+      "@media(prefers-color-scheme:dark){.chip{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,0)),var(--field)}}" +
+      ".chip-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.14)}" +
+      ".chip:nth-child(2) .chip-dot{background:#4d6bfe;box-shadow:0 0 0 3px rgba(77,107,254,.15)}" +
+      ".chip:nth-child(3) .chip-dot{background:#10a37f;box-shadow:0 0 0 3px rgba(16,163,127,.15)}" +
+      ".chip:nth-child(4) .chip-dot{background:#f59e0b;box-shadow:0 0 0 3px rgba(245,158,11,.16)}" +
+      ".chip:nth-child(5) .chip-dot{background:#111827;box-shadow:0 0 0 3px rgba(17,24,39,.12)}" +
+      "@media(prefers-color-scheme:dark){.chip:nth-child(5) .chip-dot{background:#e5e7eb;box-shadow:0 0 0 3px rgba(229,231,235,.16)}}" +
+      ".chip:nth-child(6) .chip-dot{background:#64748b;box-shadow:0 0 0 3px rgba(100,116,139,.15)}" +
+      ".chip:nth-child(7) .chip-dot{background:#db2777;box-shadow:0 0 0 3px rgba(219,39,119,.15)}" +
+      ".chip-check{flex:none;width:0;overflow:hidden;opacity:0;font-size:12px;font-weight:800;transition:width .15s,opacity .15s}" +
+      ".chip.on{transform:translateY(-1px);border-color:transparent;color:#fff;background:linear-gradient(135deg,var(--accent),var(--accent2) 62%,#db2777);box-shadow:0 10px 22px rgba(124,58,237,.35)}" +
+      ".chip.on .chip-dot{background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.28)}" +
+      ".chip.on .chip-check{width:13px;opacity:1}" +
+      ".chip:active{transform:scale(.96)}" +
+      ".chip:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(37,99,235,.25),0 8px 20px rgba(124,58,237,.22)}" +
       ".key-row,.model-row{gap:9px}" +
       ".fetch-btn{border-radius:14px;padding:0 15px;font-size:14.5px;background:linear-gradient(135deg,rgba(37,99,235,.10),rgba(124,58,237,.10));border-color:rgba(124,58,237,.25)}" +
       ".combo input{font-weight:650}" +
@@ -527,7 +544,7 @@
       '<input type="hidden" name="_token" id="_token" value="' + panelToken() + '">' +
       '<div class="card core"><div class="core-head"><h2>模型配置</h2><span class="core-badge">核心</span></div>' +
       '<div class="steps"><span><b>1</b>选服务商</span><i></i><span><b>2</b>填 Key 测试</span><i></i><span><b>3</b>选模型保存</span></div>' +
-      '<div class="label">服务商预设</div><div class="select-wrap"><select id="providerSelect">' + chips + "</select></div>" +
+      '<div class="label">服务商预设</div><div class="chips" id="providerChips" role="group" aria-label="服务商预设">' + chips + "</div>" +
       '<input type="hidden" name="provider" id="provider" value="' + esc(cur) + '">' +
       '<div class="label"><em>1</em>接口地址 endpoint</div>' +
       '<input name="endpoint" id="endpoint" value="' + esc(s.endpoint || preset[2]) + '" placeholder="https://.../v1/chat/completions" autocapitalize="off" autocorrect="off" spellcheck="false">' +
@@ -651,7 +668,7 @@
       '<div class="row"><button type="button" class="btn" id="configReset">重置配置</button></div></div></div>' +
       '<div class="foot">SiriBox · 开源 MIT · 配置只存本机</div></div>' +
       "<script>" +
-      "var providerSelect=document.getElementById('providerSelect');" +
+      "var providerChips=document.querySelectorAll('#providerChips .chip');" +
       "var modelInput=document.getElementById('model');" +
       "var comboList=document.getElementById('modelList');" +
       "var modelOptions=modelInput.value?[modelInput.value]:[];" +
@@ -683,10 +700,11 @@
       "var fold=head.parentNode;var b=fold.querySelector('.fold-body');var open=b.classList.toggle('open');" +
       "fold.classList.toggle('open',open);head.setAttribute('aria-expanded',open?'true':'false');" +
       "var hint=head.querySelector('.fold-hint');if(hint)hint.textContent=open?'点击合上':'点击展开';};});" +
-      "providerSelect.onchange=function(){var o=providerSelect.options[providerSelect.selectedIndex];" +
-      "document.getElementById('provider').value=providerSelect.value;" +
-      "if(o.dataset.e)document.getElementById('endpoint').value=o.dataset.e;" +
-      "if(o.dataset.m)setModel(o.dataset.m);};" +
+      "providerChips.forEach(function(chip){chip.onclick=function(){" +
+      "providerChips.forEach(function(c){var on=c===chip;c.classList.toggle('on',on);c.setAttribute('aria-pressed',on?'true':'false');});" +
+      "document.getElementById('provider').value=chip.dataset.v;" +
+      "if(chip.dataset.e)document.getElementById('endpoint').value=chip.dataset.e;" +
+      "if(chip.dataset.m)setModel(chip.dataset.m);};});" +
       "var toastTimer=null;" +
       "function tipMsg(ok,msg,ms){var wrap=document.getElementById('toastWrap');" +
       "wrap.innerHTML='';var t=document.createElement('div');" +
