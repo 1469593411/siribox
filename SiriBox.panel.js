@@ -1,9 +1,10 @@
 // SiriBox 设置面板（开源 MIT，SAIR 风格 UI，无框架无外部资源）
 // 入口：http://siri.box或 iOS 设置 > 千问 > 反馈与申诉。
-// 配置存持久化键 SiriBoxSettings。
+// 配置存持久化键 SiriBoxSettings；最近对话存 SiriBoxHistory（仅本机，最多 10 条）。
 (function () {
   var KEY = "SiriBoxSettings";
   var UKEY = "SiriBoxUsage";
+  var HKEY = "SiriBoxHistory";
   // 常见模型单价（USD / 百万 token，输入/输出），仅作本地估算，以官方定价为准
   var PRICES = [
     [/gemini-helium|gemini-4-hydrogen/, 1.5, 7.5],
@@ -59,6 +60,39 @@
       (rows ? '<div class="label">按模型（累计）</div>' + rows : '<p class="desc">暂无记录，问一次 Siri 后这里会出现。</p>') +
       '<div class="row"><button type="button" class="btn" id="usageReset">清零统计</button></div></div>';
   }
+  function readHistory() {
+    var list = [];
+    try { list = JSON.parse($persistentStore.read(HKEY) || "[]") || []; } catch (e) {}
+    if (!Array.isArray(list)) list = Array.isArray(list.items) ? list.items : [];
+    return list.filter(function (x) { return x && typeof x === "object"; }).slice(0, 10);
+  }
+  function historyTime(at) {
+    var d = new Date(Number(at) || 0);
+    if (isNaN(d.getTime()) || !at) return "时间未知";
+    function pad(n) { return ("0" + n).slice(-2); }
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " +
+      pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  }
+  function historyScene(scene) {
+    return scene === "writing" ? "写作工具" : scene === "vision" ? "视觉智能" : "Siri 对话";
+  }
+  function historyCard() {
+    var list = readHistory();
+    var items = list.map(function (x) {
+      return '<div class="history-item">' +
+        '<div class="history-meta"><span>' + esc(historyTime(x.at)) + '</span><span>' +
+          esc(x.model || "模型未知") + " · " + esc(historyScene(x.scene)) + "</span></div>" +
+        '<div class="history-line"><span class="history-role q">问</span>' +
+          '<div class="history-text history-q">' + esc(x.q || "[图片]") + "</div></div>" +
+        '<div class="history-line"><span class="history-role a">答</span>' +
+          '<div class="history-text history-a">' + esc(x.a || "") + "</div></div></div>";
+    }).join("");
+    return '<div class="card"><h2>最近对话</h2>' +
+      '<p class="desc">仅保存在本机代理工具的持久化存储中，最多最近 10 条，不会额外上传；问题原本仍会发给千问和你配置的模型。只记录 SiriBox 模型成功返回的对话，官方千问直通/回退不记录，图片本身不保存。面板没有单独密码，能打开 siri.box 的人可查看，敏感对话请及时清空。</p>' +
+      (items ? '<div class="history-list">' + items + "</div>" :
+        '<p class="desc">暂无记录，问一次 Siri 后这里会出现。</p>') +
+      '<div class="row"><button type="button" class="btn" id="historyReset">清空聊天记录</button></div></div>';
+  }
   var req = typeof $request !== "undefined" ? $request : {};
   var url = req.url || "";
   var path = url.replace(/^https?:\/\/[^/]+/i, "");
@@ -73,7 +107,7 @@
     ["custom", "自定义 / 中转", "", ""]
   ];
   function read() { try { return JSON.parse($persistentStore.read(KEY) || "{}") || {}; } catch (e) { return {}; } }
-  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
   function done(status, type, body) {
     $done({ response: { status: status, headers: { "Content-Type": type, "Cache-Control": "no-store" }, body: body } });
   }
@@ -176,6 +210,11 @@
     if (!tokenOk(parseForm(req.body))) return deny();
     $persistentStore.write("{}", UKEY);
     return done(200, "application/json", JSON.stringify({ ok: true, msg: "用量统计已清零" }));
+  }
+  if (isRoute("history/reset") && (req.method || "").toUpperCase() === "POST") {
+    if (!tokenOk(parseForm(req.body))) return deny();
+    $persistentStore.write("[]", HKEY);
+    return done(200, "application/json", JSON.stringify({ ok: true, msg: "聊天记录已清空" }));
   }
   if (isRoute("status")) {
     var st = read();
@@ -329,6 +368,16 @@
       ".stat-d{font-size:13px;color:var(--sub);line-height:1.7}" +
       ".urow{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:13px;color:var(--sub)}" +
       ".umodel{color:var(--text);font-weight:600;word-break:break-all}" +
+      ".history-list{display:flex;flex-direction:column;gap:10px}" +
+      ".history-item{background:var(--field);border:1px solid var(--line);border-radius:16px;padding:13px 14px}" +
+      ".history-meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--sub);font-size:12px;line-height:1.5;margin-bottom:10px;word-break:break-all}" +
+      ".history-line{display:flex;gap:9px;align-items:flex-start;margin-top:8px}" +
+      ".history-role{flex:none;width:24px;height:24px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:#fff}" +
+      ".history-role.q{background:linear-gradient(135deg,var(--accent),var(--accent2))}" +
+      ".history-role.a{background:linear-gradient(135deg,#059669,#0ea5e9)}" +
+      ".history-text{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:14px}" +
+      ".history-q{font-weight:650;padding-top:1px}" +
+      ".history-a{max-height:220px;overflow:auto;padding:9px 11px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--text)}" +
       ".foot{text-align:center;color:var(--sub);font-size:12px;margin-top:6px}" +
       ".note{margin:10px 0 0;color:var(--sub);font-size:13px;line-height:1.7}" +
       ".note b{color:var(--text)}" +
@@ -514,10 +563,11 @@
       '<textarea name="extraBody" rows="2" placeholder="{&quot;enable_thinking&quot;: false}" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraBody) + "</textarea>" +
       '<p class="note">额外请求体合并进每次对话请求，同名字段以这里为准；写在这里的认证头优先于程序自带的。</p>' +
       '<div class="row"><button type="submit" class="btn primary">保存配置</button></div></div></form>' +
+      historyCard() +
       usageCard() +
       '<div class="card hint"><b>用法</b>：保存后对 Siri 说「问千问，你是什么模型」走配置模型；说「问真千问，今天天气怎么样」直通官方千问。<br>' +
       "<b>注意</b>：问题会同时发给千问和你配置的模型；Key 只存在本机代理工具里，不用时关掉模块。</div>" +
-      '<div class="card"><h2>维护</h2><p class="desc">重置会清掉面板保存的全部配置（Key、模型、开关），用量统计不受影响。</p>' +
+      '<div class="card"><h2>维护</h2><p class="desc">重置会清掉面板保存的全部配置（Key、模型、开关），用量统计和最近对话不受影响；聊天记录请在上方单独清空。</p>' +
       '<div class="row"><button type="button" class="btn" id="configReset">重置配置</button></div></div>' +
       '<div class="foot">SiriBox · 开源 MIT · 配置只存本机</div></div>' +
       "<script>" +
@@ -588,6 +638,11 @@
       "fetch('/siri-box/usage/reset',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'_token='+encodeURIComponent(document.getElementById('_token').value)}).then(function(r){return r.json()})" +
       ".then(function(j){tipMsg(j.ok,j.msg);setTimeout(function(){location.reload();},900);})" +
       ".catch(function(e){tipMsg(false,'清零失败：'+e);});};" +
+      "document.getElementById('historyReset').onclick=function(){" +
+      "if(!confirm('清空最近 10 条聊天记录？'))return;" +
+      "fetch('/siri-box/history/reset',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'_token='+encodeURIComponent(document.getElementById('_token').value)})" +
+      ".then(function(r){return r.json()}).then(function(j){tipMsg(j.ok,j.msg);setTimeout(function(){location.reload();},900);})" +
+      ".catch(function(e){tipMsg(false,'清空失败：'+e);});};" +
       "document.getElementById('configReset').onclick=function(){" +
       "if(!confirm('重置全部配置？Key 也会清掉。'))return;" +
       "fetch('/siri-box/reset',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'_token='+encodeURIComponent(document.getElementById('_token').value)}).then(function(r){return r.json()})" +

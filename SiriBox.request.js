@@ -1,10 +1,12 @@
 // SiriBox 对话脚本（开源 MIT）：拦截千问 Siri / 写作工具 / 视觉智能请求，
 // 转发到用户配置的 OpenAI 兼容模型，按千问 SSE 格式返回。
 // 配置读持久化键 SiriBoxSettings；追问上下文存 SiriBoxSessions（仅本机，1 小时过期）。
+// 最近 10 条成功对话存 SiriBoxHistory（仅本机，可在面板清空；官方千问直通/回退不记录）。
 (function () {
 var KEY = "SiriBoxSettings";
 var UKEY = "SiriBoxUsage";
 var SKEY = "SiriBoxSessions";
+var HKEY = "SiriBoxHistory";
 var req = typeof $request!== "undefined"? $request: {};
 var finished = false;
 var startedAt = Date.now();
@@ -343,6 +345,33 @@ while (keys.length > 60) delete u.days[keys.shift()];
 $persistentStore.write(JSON.stringify(u), UKEY);
 } catch (e) {}
 }
+// 最近对话：只保存 SiriBox 模型成功返回的最近 10 条，供面板查看；不保存图片数据。
+// 问题/回答分别限长，避免持久化存储被长文撑爆；记录失败不影响 Siri 回复。
+function clipHistoryText(text, max) {
+var t = String(text || "").trim();
+return t.length > max ? t.slice(0, max) + "\n…（本地记录已截断）" : t;
+}
+function recordHistory(model, answer) {
+try {
+var q = "";
+try { q = lastUserText(); } catch (e) {}
+if (!q) q = scene === "vision" ? "[图片]" : "";
+var a = String(answer || "").trim();
+if (scene === "writing") a = a.split(/\n@@@\s*\n/)[0].trim();
+if (!q && !a) return;
+var list = [];
+try { list = JSON.parse($persistentStore.read(HKEY) || "[]") || []; } catch (e) {}
+if (!Array.isArray(list)) list = Array.isArray(list.items) ? list.items : [];
+list.unshift({
+at: Date.now(),
+q: clipHistoryText(q, 2000),
+a: clipHistoryText(a, 8000),
+model: String(model || cfg.model || ""),
+scene: scene
+});
+$persistentStore.write(JSON.stringify(list.slice(0, 10)), HKEY);
+} catch (e) {}
+}
 // 追问上下文：千问追问请求只有新一句话，前文由本机按会话号保存（1 小时、最多 6 段）
 function loadSessions() {
 try { return JSON.parse($persistentStore.read(SKEY) || "{}") || {};} catch (e) { return {};}
@@ -487,6 +516,7 @@ function handleImageResult(j,status,data,model,verb){
   if(item.b64_json){img=saveImage(item.b64_json,"image/png")||("data:image/png;base64,"+item.b64_json);}
   else{img=item.url;saveImageUrl(item.url);}
   recordUsage(model,j.usage);
+  recordHistory(model,"已"+verb+"（图片本身未保存在聊天记录中）");
   notify(opt,"ok",verb+"完成","");
   return reply("已为你"+verb+"：\n\n![图片]("+img+")");
  }
@@ -584,8 +614,10 @@ function searchGemini(){
    var src=chunks.map(function(c){return c.web?{uri:c.web.uri,title:c.web.title}:null;});
    recordUsage(cfg.model,j.usageMetadata?{prompt_tokens:j.usageMetadata.promptTokenCount,completion_tokens:j.usageMetadata.candidatesTokenCount}:null);
    saveSession(sessionId,msgs.concat([{role:"assistant",content:text}]));
+   var finalAnswer=text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i,"").trim()+sourcesText(src);
+   recordHistory(cfg.model,finalAnswer);
    notify(opt,"ok",cfg.model+" 已联网回复","");
-   return reply(text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i,"").trim()+sourcesText(src),src);
+   return reply(finalAnswer,src);
   }
   var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
   fail("联网搜索失败 HTTP "+status+" "+detail);
@@ -608,8 +640,10 @@ function searchOpenAI(){
   if(status>=200&&status<300&&text){
    recordUsage(cfg.model,j.usage);
    saveSession(sessionId,msgs.concat([{role:"assistant",content:text}]));
+   var finalAnswer=text.trim()+sourcesText(src);
+   recordHistory(cfg.model,finalAnswer);
    notify(opt,"ok",cfg.model+" 已联网回复","");
-   return reply(text.trim()+sourcesText(src),src);
+   return reply(finalAnswer,src);
   }
   var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
   fail("联网搜索失败 HTTP "+status+" "+detail+"（需支持 Responses web_search 的接口）");
@@ -658,6 +692,7 @@ content = content.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, "").trim();
 if (status >= 200 && status < 300 && typeof content === "string" && content) {
 recordUsage(cfg.model, json.usage);
 saveSession(sessionId, msgs.concat([{ role: "assistant", content: content}]));
+recordHistory(cfg.model, content);
 notify(opt, "ok", cfg.model + " 已回复", "");
 return reply(content);
 }
