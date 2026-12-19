@@ -88,6 +88,10 @@ endpoint 填完整 `.../chat/completions` 或只填 `.../v1` 都可以。Key 只
 **和 SAIR / siri-llm 有什么区别？**
 原理相同（MITM 拦截千问换模型），面板设计参考了 SAIR 的风格，代码为独立实现，体积更小、针对老版本 Shadowrocket 做了轻量化，并带本地用量统计。
 
+## 实测情况
+
+Shadowrocket 2.2.88 + iOS 27.3：基础对话与面板已真机实测通过。画图/改图/来源卡片渲染、Surge/Loon/QX/Stash 尚未真机实测。
+
 ## 从旧版本迁移
 
 早期版本的用户：删掉旧模块，重新导入 https://raw.githubusercontent.com/1469593411/siribox/main/SiriBox.sgmodule，面板地址改为 http://siri.box，配置（Key/模型）需在面板重新填一次保存，用量统计从零开始。
