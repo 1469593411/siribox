@@ -55,6 +55,8 @@ reasoningEffort: pick(cfg.reasoningEffort, ["omit", "minimal", "low", "medium", 
 maxTokens: clampNum(cfg.maxTokens, 400, 0, 100000),
 maxTokensParam: pick(cfg.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto"),
 enableImage: cfg.enableImage===undefined?false:!!cfg.enableImage,
+enableImageEdit: cfg.enableImageEdit===undefined?false:!!cfg.enableImageEdit,
+enableSourceCards: cfg.enableSourceCards===undefined?true:!!cfg.enableSourceCards,
 imageModel: String(cfg.imageModel||"").trim(),
 enableSearch: cfg.enableSearch===undefined?false:!!cfg.enableSearch,
 searchMode: pick(cfg.searchMode,["auto","gemini","openai","off"],"auto"),
@@ -256,7 +258,20 @@ function frame(name, payload) {
 var o = {}; o[name] = payload; o.type = name;
 return "event: " + name + "\ndata: " + JSON.stringify(o) + "\n\n";
 }
-function sseBody(answer, resumed, sessionId, scene) {
+// 来源卡片：去重/限量/补域名，结构对齐 OpenAI url_citation 注释 + 千问 JSON sources 字段
+function normalizeSources(list) {
+var seen = {}, out = [];
+(list || []).forEach(function (x) {
+if (!x) return;
+var uri = String(x.uri || x.url || "").trim();
+if (!/^https?:\/\//i.test(uri) || seen[uri]) return;
+seen[uri] = 1;
+var domain = uri.replace(/^https?:\/\//i, "").split(/[\/?#]/)[0];
+out.push({ title: String(x.title || domain).slice(0, 120), url: uri, uri: uri, domain: domain, site: domain });
+});
+return out.slice(0, 6);
+}
+function sseBody(answer, resumed, sessionId, scene, sources) {
 var now = Math.floor(Date.now() / 1000);
 var sid = sessionId;
 var rid = "resp_" + uuid().replace(/-/g, "");
@@ -272,9 +287,18 @@ var defaults = ["改成更简短的版本", "换一种更正式的语气", "再�
 while (refs.length < 3) refs.push(defaults[refs.length]);
 full = JSON.stringify({ body: bodyText, refinements: refs.slice(0, 3)});
 } else {
-full = JSON.stringify({ content: answer, suggestions: scene==="vision"?["详细描述一下","读出图中文字","这是什么"]:["展开讲讲","举个例子","简短一点"], summary: summaryOf(answer)});
+var cards = normalizeSources(sources);
+var payloadObj = { content: answer, suggestions: scene==="vision"?["详细描述一下","读出图中文字","这是什么"]:["展开讲讲","举个例子","简短一点"], summary: summaryOf(answer)};
+if (cards.length) payloadObj.sources = cards;
+full = JSON.stringify(payloadObj);
 }
-var textPart = { text: { annotations: [], value: full}, type: "text"};
+var annotations = (typeof cards !== "undefined" ? cards : []).map(function (c) {
+var idx = full.indexOf(c.url);
+return { type: "url_citation", url: c.url, uri: c.url, title: c.title, domain: c.domain,
+start_index: idx >= 0 ? idx : 0, end_index: idx >= 0 ? idx + c.url.length : 0 };
+});
+var textPart = { text: { annotations: annotations, value: full}, type: "text"};
+if (typeof cards !== "undefined" && cards.length) textPart.sources = cards;
 var message = { type: "message", message: { role: "assistant", content: [textPart]}};
 var completed = { output: [message], moderation: [], id: cid, continue_url: "https://oauth2-open.qianwen.com", status: "completed"};
 var out = "";
@@ -405,8 +429,8 @@ if (lastUser && Array.isArray(lastUser.content) &&
 lastUser.content.push({ type: "text", text: "请描述这张图片，图中有文字请读出来。"});
 }
 }
-function reply(answer) {
-finish({ response: { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache"}, body: sseBody(answer, resumed, sessionId, scene)}});
+function reply(answer, sources) {
+finish({ response: { status: 200, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache"}, body: sseBody(answer, resumed, sessionId, scene, opt.enableSourceCards ? sources : null)}});
 }
 var target = chatUrl(cfg.endpoint);
 var waitSec = timeoutOf(opt, scene);
@@ -423,7 +447,7 @@ if (opt.fallback) { notify(opt, "error", "未配置，已回退官方千问", "�
 return reply("还没配置好。请打开 siri.box 面板，或到 iOS 设置 > 千问 > 反馈与申诉，填好接口地址、API Key 和模型名并保存。");
 }
 // 模型不能识图时不发上游（问了也只会瞎编）
-var visionBlocked = scene === "vision" &&
+var visionBlocked = scene === "vision" && !(opt.enableImageEdit && editIntent(lastUserTextSafe())) &&
 (opt.canVision === "no" || (opt.canVision === "auto" && /deepseek-v4-pro/i.test(cfg.model || "")));
 if (visionBlocked) {
 if (opt.fallback) { notify(opt, "error", "模型不能识图，已回退官方千问", cfg.model); return finish({});}
@@ -434,9 +458,93 @@ try { if (cfg.extraBody) extraBody = JSON.parse(cfg.extraBody);} catch (e) {}
 
 // ---- 画图 / 联网搜索 ----
 function baseUrl(endpoint){var u=String(endpoint||"").trim().replace(/\/+$/,"").replace(/\/chat\/completions$/i,"");if(/^https?:\/\/[^/]+$/i.test(u))u+="/v1";return u;}
+function lastUserTextSafe(){try{return lastUserText();}catch(e){return "";}}
 function lastUserText(){for(var i=msgs.length-1;i>=0;i--){var m=msgs[i];if(m.role!=="user")continue;if(typeof m.content==="string")return m.content;if(Array.isArray(m.content)){var t=m.content.filter(function(p){return p.type==="text";}).map(function(p){return p.text;}).join(" ");if(t)return t;}}return "";}
 function imageIntent(t){return /^(帮我|给我|请)?\s*(画|绘制|生成|做|来)(一幅|一张|一个|幅|张|个)?\s*\S|画图|生成图片|draw\s|generate.*image|image of/i.test(t||"");}
 function saveImage(b64,mime){try{var id=uuid().replace(/-/g,"");$persistentStore.write(JSON.stringify({b64:b64,mime:mime||"image/png",at:Date.now()}),"SiriBoxImage");return "https://yabuli-sh-prod.oss-cn-shanghai.aliyuncs.com/siribox/"+id+".png";}catch(e){return "";}}
+function saveImageUrl(url){try{$persistentStore.write(JSON.stringify({url:url,at:Date.now()}),"SiriBoxImage");}catch(e){}}
+function lastSavedImage(){try{return JSON.parse($persistentStore.read("SiriBoxImage")||"null");}catch(e){return null;}}
+function editIntent(t){return /改图|修图|编辑(这|上)?(张)?图|把(这|上)?(张)?图|基于(这|上)|上一张|这张(图|照片|图片).*(改|换|变|去掉|加上|变成)|换(个)?背景|去掉背景|抠图|edit.*image|image.*edit/i.test(t||"");}
+function cleanEditPrompt(t){var x=clean(t||"");x=x.replace(/^(把|将)?(这张|上一张|上面这张|刚才那张|那张)?(图片|照片|图)?(帮我|给我)?(改图|修图|编辑|修改|改|换|变成|处理)?(一下|成|为)?[,，、:：\s]*/,"");return x.trim()||clean(t||"");}
+function findEditImage(){
+ // 优先当前请求/历史里最近一张图片，其次上一张生成图（本机保存）
+ for(var i=msgs.length-1;i>=0;i--){var m=msgs[i];if(!Array.isArray(m.content))continue;
+  for(var j=m.content.length-1;j>=0;j--){var part=m.content[j];
+   if(part&&part.type==="image_url"&&part.image_url&&part.image_url.url)return {url:part.image_url.url};}}
+ var saved=lastSavedImage();
+ if(saved&&saved.b64)return {b64:saved.b64,mime:saved.mime||"image/png"};
+ if(saved&&saved.url)return {url:saved.url};
+ return null;
+}
+function b64ToBinary(b64){var bin="";var raw=String(b64||"").replace(/\s/g,"");
+ if(typeof atob==="function"){var chunk=32768;for(var i=0;i<raw.length;i+=chunk)bin+=atob(raw.slice(i,i+chunk));return bin;}
+ return null;}
+function extOf(mime){return /jpe?g/i.test(mime||"")?"jpg":/webp/i.test(mime||"")?"webp":"png";}
+function handleImageResult(j,status,data,model,verb){
+ var item=j&&j.data&&j.data[0];
+ if(status>=200&&status<300&&item&&(item.url||item.b64_json)){
+  var img;
+  if(item.b64_json){img=saveImage(item.b64_json,"image/png")||("data:image/png;base64,"+item.b64_json);}
+  else{img=item.url;saveImageUrl(item.url);}
+  recordUsage(model,j.usage);
+  notify(opt,"ok",verb+"完成","");
+  return reply("已为你"+verb+"：\n\n![图片]("+img+")");
+ }
+ var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
+ fail(verb+"失败 HTTP "+status+" "+detail+"。检查面板画图模型是否支持该接口（改图需 OpenAI 兼容 images/edits）。");
+}
+function doImageEdit(prompt){
+ var src=findEditImage();
+ if(!src)return fail("没有可改的图片：先生成一张，或带照片提问再说改图要求");
+ var model=opt.imageModel||"gpt-image-1";
+ var url=baseUrl(cfg.endpoint)+"/images/edits";
+ function sendJson(imageField){
+  var payload={model:model,prompt:prompt,n:1,size:"1024x1024"};
+  payload.image=imageField;
+  $httpClient.post({url:url,timeout:opt.timeoutImage,headers:extraHeaders(cfg),body:JSON.stringify(payload)},
+  function(err,resp,data){if(finished)return;if(err)return fail("改图网络错误："+err);
+   var j=null;try{j=JSON.parse(data);}catch(e){}
+   handleImageResult(j,resp&&resp.status,data,model,"改图");});
+ }
+ function sendMultipart(binary,mime){
+  var boundary="----SiriBox"+uuid().replace(/-/g,"");
+  var head="--"+boundary+"\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n"+model+"\r\n"
+   +"--"+boundary+"\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n"+prompt+"\r\n"
+   +"--"+boundary+"\r\nContent-Disposition: form-data; name=\"n\"\r\n\r\n1\r\n"
+   +"--"+boundary+"\r\nContent-Disposition: form-data; name=\"size\"\r\n\r\n1024x1024\r\n"
+   +"--"+boundary+"\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image."+extOf(mime)+"\"\r\nContent-Type: "+(mime||"image/png")+"\r\n\r\n";
+  var tail="\r\n--"+boundary+"--\r\n";
+  var headers=extraHeaders(cfg);headers["Content-Type"]="multipart/form-data; boundary="+boundary;
+  $httpClient.post({url:url,timeout:opt.timeoutImage,headers:headers,body:head+binary+tail},
+  function(err,resp,data){if(finished)return;
+   var status=resp&&resp.status;
+   // 中转接口不认 multipart 时，回退 JSON（image 传 data URL）再试一次
+   if(!err&&(status===400||status===415||status===422)){
+    var b64="";try{b64=typeof btoa==="function"?btoa(binary):"";}catch(e){}
+    if(b64)return sendJson("data:"+(mime||"image/png")+";base64,"+b64);
+   }
+   if(err)return fail("改图网络错误："+err);
+   var j=null;try{j=JSON.parse(data);}catch(e){}
+   handleImageResult(j,status,data,model,"改图");});
+ }
+ if(src.b64){var bin=b64ToBinary(src.b64);if(bin!==null)return sendMultipart(bin,src.mime);
+  return sendJson("data:"+(src.mime||"image/png")+";base64,"+src.b64);}
+ var m=/^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(src.url||"");
+ if(m){var mime=m[1]||"image/png";
+  if(m[2]){var b2=b64ToBinary(m[3]);if(b2!==null)return sendMultipart(b2,mime);}
+  return sendJson(src.url);}
+ // 远程图片 URL：先下载再 multipart；下载失败则 JSON 传 URL 让中转自己抓
+ $httpClient.get({url:src.url,timeout:30},function(err,resp,data){
+  if(finished)return;
+  var status=resp&&resp.status;
+  if(!err&&status>=200&&status<300&&data){
+   var ct="image/png";var hs=(resp&&resp.headers)||{};
+   for(var k in hs)if(k.toLowerCase()==="content-type")ct=String(hs[k]).split(";")[0];
+   return sendMultipart(String(data),ct);
+  }
+  sendJson(src.url);
+ });
+}
 function doImage(prompt){
  var model=opt.imageModel||"gpt-image-1";
  var url=baseUrl(cfg.endpoint)+"/images/generations";
@@ -445,17 +553,7 @@ function doImage(prompt){
   if(finished)return;
   if(err)return fail("画图网络错误："+err);
   var j=null;try{j=JSON.parse(data);}catch(e){}
-  var item=j&&j.data&&j.data[0];
-  var status=resp&&resp.status;
-  if(status>=200&&status<300&&item&&(item.url||item.b64_json)){
-   var img=item.url||saveImage(item.b64_json,"image/png");
-   if(!img&&item.b64_json)img="data:image/png;base64,"+item.b64_json;
-   recordUsage(model,j.usage);
-   notify(opt,"ok","图片已生成","");
-   return reply("已为你生成图片：\n\n![生成的图片]("+img+")");
-  }
-  var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
-  fail("画图失败 HTTP "+status+" "+detail+"。检查面板画图模型是否可用（需 OpenAI 兼容 images/generations 接口）。");
+  handleImageResult(j,resp&&resp.status,data,model,"生成图片");
  });
 }
 function sourcesText(list){
@@ -487,7 +585,7 @@ function searchGemini(){
    recordUsage(cfg.model,j.usageMetadata?{prompt_tokens:j.usageMetadata.promptTokenCount,completion_tokens:j.usageMetadata.candidatesTokenCount}:null);
    saveSession(sessionId,msgs.concat([{role:"assistant",content:text}]));
    notify(opt,"ok",cfg.model+" 已联网回复","");
-   return reply(text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i,"").trim()+sourcesText(src));
+   return reply(text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i,"").trim()+sourcesText(src),src);
   }
   var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
   fail("联网搜索失败 HTTP "+status+" "+detail);
@@ -511,7 +609,7 @@ function searchOpenAI(){
    recordUsage(cfg.model,j.usage);
    saveSession(sessionId,msgs.concat([{role:"assistant",content:text}]));
    notify(opt,"ok",cfg.model+" 已联网回复","");
-   return reply(text.trim()+sourcesText(src));
+   return reply(text.trim()+sourcesText(src),src);
   }
   var detail=(j&&j.error&&j.error.message)||String(data||"").slice(0,200);
   fail("联网搜索失败 HTTP "+status+" "+detail+"（需支持 Responses web_search 的接口）");
@@ -591,7 +689,8 @@ fail("HTTP " + status + " " + detail);
 });
 }
 var _prompt=lastUserText();
-if(scene==="siri"&&opt.enableImage&&imageIntent(_prompt)){doImage(clean(_prompt));}
+if(opt.enableImageEdit&&(scene==="siri"||scene==="vision")&&editIntent(_prompt)){doImageEdit(cleanEditPrompt(_prompt));}
+else if(scene==="siri"&&opt.enableImage&&imageIntent(_prompt)){doImage(clean(_prompt));}
 else if(scene==="siri"&&opt.enableSearch&&opt.searchMode!=="off"){doSearch();}
 else attempt("normal");
 })();

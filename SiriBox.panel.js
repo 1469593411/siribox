@@ -237,7 +237,9 @@
       reasoningEffort: pick(s.reasoningEffort, ["omit", "minimal", "low", "medium", "high", "xhigh"], "low"),
       maxTokens: clampNum(s.maxTokens, 400, 0, 100000),
       maxTokensParam: pick(s.maxTokensParam, ["auto", "max_tokens", "max_completion_tokens", "none", "omit"], "auto"),
-      enableImage: s.enableImage === "on", imageModel: (s.imageModel || "").trim(),
+      enableImage: s.enableImage === "on", enableImageEdit: s.enableImageEdit === "on",
+      enableSourceCards: s.enableSourceCards === "on",
+      imageModel: (s.imageModel || "").trim(),
       timeoutImage: clampNum(s.timeoutImage, 60, 5, 120),
       enableSearch: s.enableSearch === "on",
       searchMode: pick(s.searchMode, ["auto", "gemini", "openai", "off"], "auto")
@@ -344,10 +346,54 @@
       ".switch .track{position:absolute;inset:0;border-radius:999px;background:#c7ccd6;transition:background .2s;pointer-events:none}" +
       ".switch .track:after{content:'';position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(15,23,42,.25);transition:transform .2s}" +
       ".switch input:checked + .track{background:linear-gradient(135deg,var(--accent),var(--accent2))}" +
-      ".switch input:checked + .track:after{transform:translateX(20px)}";
+      ".switch input:checked + .track:after{transform:translateX(20px)}" +
+      /* 视觉升级：流光渐变 Hero + 毛玻璃卡片 + 入场动画（纯 CSS，无外部资源） */
+      "body{background:radial-gradient(900px 500px at 85% -10%,rgba(124,58,237,.18),transparent 60%),radial-gradient(800px 480px at -10% 0%,rgba(37,99,235,.16),transparent 55%),var(--bg);background-attachment:fixed}" +
+      ".hero{position:relative;overflow:hidden;background:linear-gradient(120deg,#1d4ed8,#7c3aed 45%,#db2777 80%,#f59e0b 110%);background-size:220% 220%;animation:heroFlow 14s ease infinite}" +
+      "@keyframes heroFlow{0%{background-position:0% 40%}50%{background-position:100% 60%}100%{background-position:0% 40%}}" +
+      ".hero:before,.hero:after{content:'';position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none}" +
+      ".hero:before{width:260px;height:260px;right:-70px;top:-110px;background:radial-gradient(circle,rgba(255,255,255,.35),transparent 65%);animation:orbFloat 9s ease-in-out infinite}" +
+      ".hero:after{width:180px;height:180px;left:6%;bottom:-110px;background:radial-gradient(circle,rgba(255,255,255,.25),transparent 65%);animation:orbFloat 12s ease-in-out infinite reverse}" +
+      "@keyframes orbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(16px)}}" +
+      ".hero-in{position:relative;z-index:1}" +
+      ".logo{background:linear-gradient(145deg,rgba(255,255,255,.32),rgba(255,255,255,.08));box-shadow:0 10px 28px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:logoPop .7s cubic-bezier(.2,1.4,.4,1) both}" +
+      "@keyframes logoPop{from{transform:scale(.7) rotate(-6deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}" +
+      "h1{text-shadow:0 2px 14px rgba(0,0,0,.25)}" +
+      ".card{position:relative;background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.45)),var(--card);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);border-radius:22px;box-shadow:0 14px 38px rgba(15,23,42,.10),inset 0 1px 0 rgba(255,255,255,.6);animation:cardIn .55s ease both}" +
+      "@media(prefers-color-scheme:dark){.card{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02)),var(--card);box-shadow:0 14px 38px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08)}}" +
+      ".card:nth-of-type(2){animation-delay:.06s}.card:nth-of-type(3){animation-delay:.12s}.card:nth-of-type(4){animation-delay:.18s}" +
+      "@keyframes cardIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}" +
+      ".card h2{display:flex;align-items:center;gap:9px}" +
+      ".card h2:before{content:'';width:9px;height:20px;border-radius:5px;background:linear-gradient(180deg,var(--accent),var(--accent2));box-shadow:0 4px 12px rgba(124,58,237,.45)}" +
+      ".sec{display:flex;align-items:center;gap:9px}" +
+      ".sec:before{content:'';width:7px;height:16px;border-radius:4px;background:linear-gradient(180deg,#db2777,var(--accent2))}" +
+      "input,textarea,select{transition:border-color .18s,box-shadow .18s,background .18s}" +
+      "input:focus,textarea:focus,select:focus{box-shadow:0 0 0 3px rgba(37,99,235,.16),0 8px 22px rgba(37,99,235,.14)}" +
+      ".chip{transition:transform .15s,box-shadow .15s,background .15s}" +
+      ".chip:active{transform:scale(.95)}" +
+      ".chip.on{box-shadow:0 8px 20px rgba(124,58,237,.35)}" +
+      ".fetch-btn{transition:transform .15s,box-shadow .15s}" +
+      ".fetch-btn:active{transform:scale(.96)}" +
+      ".btn{transition:transform .15s,box-shadow .15s,opacity .15s}" +
+      ".btn:active{transform:scale(.98)}" +
+      ".btn.primary{background:linear-gradient(120deg,var(--accent),var(--accent2) 60%,#db2777);background-size:180% 180%;animation:heroFlow 10s ease infinite;box-shadow:0 12px 28px rgba(124,58,237,.38)}" +
+      ".switch .track{transition:background .25s,box-shadow .25s}" +
+      ".switch .track:after{transition:transform .28s cubic-bezier(.3,1.3,.4,1)}" +
+      ".switch input:checked + .track{box-shadow:0 6px 16px rgba(124,58,237,.4)}" +
+      ".switch-row{transition:border-color .18s,box-shadow .18s}" +
+      ".stat{background:linear-gradient(150deg,rgba(37,99,235,.10),rgba(219,39,119,.08)),var(--field)}" +
+      ".stat-n{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}" +
+      ".stat-n span{-webkit-text-fill-color:var(--sub)}" +
+      ".combo-list{animation:cardIn .22s ease both}" +
+      "@media(prefers-reduced-motion:reduce){.hero,.hero:before,.hero:after,.logo,.card,.btn.primary,.combo-list{animation:none}}" +
+      ".switch-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}" +
+      ".switch-grid .switch-row{flex-direction:column;align-items:flex-start;gap:10px;margin-top:0;min-height:118px;padding:13px 14px;border-radius:16px;background:linear-gradient(160deg,rgba(37,99,235,.07),rgba(219,39,119,.05)),var(--field)}" +
+      ".switch-grid .switch-txt .t{font-size:15px}" +
+      ".switch-grid .switch-txt .d{font-size:11.5px;line-height:1.5}" +
+      ".switch-grid .switch{margin-top:auto}";
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
-      '<div class="hero"><div class="hero-in"><div class="logo">S</div><div><h1>Siri 大模型</h1>' +
+      '<div class="hero"><div class="hero-in"><div class="logo">' + '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">' + '<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2z" fill="#fff"/>' + '<circle cx="19" cy="18" r="2" fill="rgba(255,255,255,.85)"/></svg></div><div><h1>Siri 大模型</h1>' +
       '<p class="sub">国行 Siri 换成你自己的模型<br>配置只存在本机 · siri.box</p></div></div></div>' +
       '<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>' +
       '<div class="wrap">' +
@@ -376,18 +422,20 @@
       '<textarea name="composePrompt" rows="2" placeholder="留空用内置：直接给成品，信息不够用【】标出">' + esc(s.composePrompt) + "</textarea>" +
       '<div class="label">视觉智能提示词（可选）</div>' +
       '<textarea name="visionPrompt" rows="2" placeholder="留空用内置：说明图里是什么，有文字读出来并翻译">' + esc(s.visionPrompt) + "</textarea>" +
-      '<div class="sec">接管开关</div><div class="switch-group">' +
+      '<div class="sec">接管开关</div><div class="switch-grid">' +
       sw("enableChat", "Siri 对话", "关掉后 Siri 问答原样交给官方千问", s.enableChat) +
       sw("enableCompose", "写作工具「撰写」", "关掉后撰写原样交给官方千问", s.enableCompose) +
       sw("enableVision", "视觉智能", "关掉后相机识图原样交给官方千问", s.enableVision) +
       sw("enableAccount", "设置页账号名", "把千问账号名显示成「模型名 · 余额」（余额仅 DeepSeek）", s.enableAccount) +
       '</div><div class="sec">画图与联网搜索</div>' +
       sw("enableImage", "Siri 画图", "说「画一张…」时调用图片生成接口（OpenAI 兼容 images/generations）", s.enableImage === true) +
+      sw("enableImageEdit", "Siri 改图", "带照片说「把这张图改成…」，或生成后说「把上一张图改成…」，调用 images/edits", s.enableImageEdit === true) +
       '<div class="label">画图模型</div>' +
       '<input name="imageModel" value="' + esc(s.imageModel || "") + '" placeholder="gpt-image-1（留空用默认）" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<div class="label">画图超时（秒）</div>' +
       '<input name="timeoutImage" type="number" inputmode="numeric" min="5" max="120" value="' + clampNum(s.timeoutImage, 60, 5, 120) + '">' +
       sw("enableSearch", "联网搜索", "回答带来源；Gemini 用原生 grounding，OpenAI 用 Responses web_search，其他接口自动走普通对话", s.enableSearch === true) +
+      sw("enableSourceCards", "来源卡片", "联网回答附来源卡片结构（annotations + sources），正文末尾仍保留链接兜底", s.enableSourceCards !== false) +
       '<div class="label">联网搜索方式</div>' +
       '<div class="select-wrap"><select name="searchMode">' + opts([
         ["auto", "auto（按接口自动识别）"],
