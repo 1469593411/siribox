@@ -298,9 +298,10 @@
     var cur = s.provider || "gemini";
     var chips = PRESETS.map(function (p) {
       var on = cur === p[0];
+      var chipLabel = p[0] === "ollama" ? "Ollama" : p[0] === "custom" ? "自定义" : p[1];
       return '<button type="button" class="chip' + (on ? " on" : "") + '" data-v="' + esc(p[0]) +
         '" data-e="' + esc(p[2]) + '" data-m="' + esc(p[3]) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
-        '<span class="chip-dot"></span><span class="chip-name">' + esc(p[1]) + '</span><span class="chip-check">✓</span></button>';
+        '<span class="chip-dot"></span><span class="chip-name">' + esc(chipLabel) + '</span><span class="chip-check">✓</span></button>';
     }).join("");
     var preset = PRESETS.filter(function (p) { return p[0] === cur; })[0] || PRESETS[0];
     var model = s.model || preset[3];
@@ -531,7 +532,31 @@
       ".hint{border-radius:var(--radius);line-height:1.75}" +
       ".foot{margin-top:14px;letter-spacing:.04em}" +
       "@media(max-width:380px){.steps{font-size:11.5px;gap:5px}.hero{padding-top:44px}h1{font-size:27px}}" +
-      "@media(prefers-reduced-motion:reduce){.chip.on{transform:none}}";
+      "@media(prefers-reduced-motion:reduce){.chip.on{transform:none}}" +
+      /* ===== 模型配置区紧凑化：说明一行、chips 两行、输入框变矮、间距收紧 ===== */
+      ".card.core{padding:16px 14px}" +
+      ".core-head h2{font-size:17px}" +
+      ".steps{margin:10px 0 2px;padding:7px 10px;border-radius:11px;font-size:12px}" +
+      ".steps b{width:17px;height:17px}" +
+      ".card.core>.label{margin:12px 0 6px;font-size:12.5px}" +
+      ".card.core .chips{display:flex;flex-wrap:wrap;gap:6px;padding:0}" +
+      ".card.core .chip{flex:1 1 calc(25% - 5px)}" +
+      ".card.core .chip{justify-content:center;min-width:0;padding:7px 2px;font-size:12.5px;gap:4px;box-shadow:none}" +
+      ".card.core .chip-dot{width:6px;height:6px;box-shadow:none}" +
+      ".card.core .chip-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".card.core .chip-check{font-size:11px}.card.core .chip.on .chip-check{width:11px}" +
+      ".card.core .chip.on{transform:none;box-shadow:0 5px 14px rgba(124,58,237,.30)}" +
+      ".card.core>input,.card.core .key-row input,.card.core .model-row input{padding:10px 12px;min-height:42px;border-radius:11px;font-size:15px}" +
+      ".card.core .model-row input{padding-right:38px}" +
+      ".card.core .key-row,.card.core .model-row{gap:8px}" +
+      ".card.core .fetch-btn{padding:0 12px;border-radius:11px;font-size:14px}" +
+      ".card.core .combo-btn{width:32px;height:32px;right:4px}" +
+      ".card.core .clear-key{margin:4px 0 0;font-size:12.5px}" +
+      ".card.core .clear-key label{padding:3px 0;min-height:26px}" +
+      ".card.core .clear-key input[type=checkbox]{width:18px;height:18px;margin-right:7px}" +
+      ".card.core .model-note{margin:6px 0 0;font-size:12px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".card.core .fold{margin-top:10px}" +
+      "@media(max-width:380px){.card.core .chip{font-size:12px}.card.core .chip-dot{display:none}}";
 
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
@@ -552,13 +577,13 @@
       '<div class="key-row"><input name="key" id="key" type="password" value="" placeholder="' + (s.key ? "已保存（" + esc(s.key.slice(0, 4)) + "…" + esc(s.key.slice(-4)) + "），留空不改" : "sk-... / AIzaSy...") + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<button type="button" class="fetch-btn" id="test">测试连接</button></div>' +
       (s.key ? '<p class="note clear-key"><label><input type="checkbox" name="clearKey" value="on">清除已保存的 Key</label></p>' : "") +
-      '<div class="label"><em>3</em>模型（下拉选择或手动编辑）</div>' +
+      '<div class="label"><em>3</em>模型</div>' +
       '<div class="model-row"><div class="combo" id="modelCombo">' +
-      '<input name="model" id="model" value="' + esc(model) + '" placeholder="点右侧「拉取模型」后选，或直接输入模型名" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">' +
+      '<input name="model" id="model" value="' + esc(model) + '" placeholder="拉取后选择，或直接输入" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">' +
       '<button type="button" class="combo-btn" id="modelComboBtn" aria-label="展开模型列表"></button>' +
       '<div class="combo-list" id="modelList"></div></div>' +
       '<button type="button" class="fetch-btn" id="models">拉取模型</button></div>' +
-      '<p class="note">点模型框右侧「拉取模型」获取列表，再点框内箭头展开选择，当前选中的模型会高亮打勾；也可以直接在框里手动改模型名。</p>' +
+      '<p class="note model-note">拉取后点箭头选择，也可直接手动输入。</p>' +
       '<div class="fold" id="promptFold"><button type="button" class="fold-head" id="promptToggle" aria-expanded="false" aria-controls="promptBody"><span class="fold-ico"></span><span class="fold-title">提示词设置（可选）</span><span class="fold-hint" id="promptHint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="promptBody">' +
       '<div class="label">系统提示词（可选）</div>' +
