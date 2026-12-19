@@ -40,6 +40,12 @@
     return { today: (u.days && u.days[day]) || { req: 0, p: 0, c: 0, models: {} }, total: u.total || { req: 0, p: 0, c: 0, models: {} } };
   }
   function fmt(n) { return String(n || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function foldSection(id, title, body, cls) {
+    return '<div class="' + (cls || "fold") + '" id="' + id + 'Fold">' +
+      '<button type="button" class="fold-head" aria-expanded="false" aria-controls="' + id + 'Body">' +
+      '<span>' + title + '</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="' + id + 'Body">' + body + "</div></div>";
+  }
   function usageCard() {
     var u = readUsage();
     function block(title, b) {
@@ -55,10 +61,11 @@
       var cost = pr ? "$" + (b.p / 1e6 * pr[1] + b.c / 1e6 * pr[2]).toFixed(4) : "单价未知";
       return '<div class="urow"><span class="umodel">' + esc(m) + '</span><span>' + fmt(b.req) + " 次 · " + fmt(b.p + b.c) + " tokens · " + cost + "</span></div>";
     }).join("");
-    return '<div class="card"><h2>本地用量统计</h2><p class="desc">只统计经 SiriBox 的对话，存本机。花费按内置单价表估算，不是官方账单，查不到真实余额。</p>' +
+    return foldSection("usage", "本地用量统计",
+      '<p class="desc">只统计经 SiriBox 的对话，存本机。花费按内置单价表估算，不是官方账单，查不到真实余额。</p>' +
       '<div class="stats">' + block("今日", u.today) + block("累计", u.total) + "</div>" +
       (rows ? '<div class="label">按模型（累计）</div>' + rows : '<p class="desc">暂无记录，问一次 Siri 后这里会出现。</p>') +
-      '<div class="row"><button type="button" class="btn" id="usageReset">清零统计</button></div></div>';
+      '<div class="row"><button type="button" class="btn" id="usageReset">清零统计</button></div>', "card fold fold-card");
   }
   function readHistory() {
     var list = [];
@@ -87,11 +94,11 @@
         '<div class="history-line"><span class="history-role a">答</span>' +
           '<div class="history-text history-a">' + esc(x.a || "") + "</div></div></div>";
     }).join("");
-    return '<div class="card"><h2>最近对话</h2>' +
+    return foldSection("history", "最近对话",
       '<p class="desc">仅保存在本机代理工具的持久化存储中，最多最近 10 条，不会额外上传；问题原本仍会发给千问和你配置的模型。只记录 SiriBox 模型成功返回的对话，官方千问直通/回退不记录，图片本身不保存。面板没有单独密码，能打开 siri.box 的人可查看，敏感对话请及时清空。</p>' +
       (items ? '<div class="history-list">' + items + "</div>" :
         '<p class="desc">暂无记录，问一次 Siri 后这里会出现。</p>') +
-      '<div class="row"><button type="button" class="btn" id="historyReset">清空聊天记录</button></div></div>';
+      '<div class="row"><button type="button" class="btn" id="historyReset">清空聊天记录</button></div>', "card fold fold-card");
   }
   var req = typeof $request !== "undefined" ? $request : {};
   var url = req.url || "";
@@ -440,18 +447,23 @@
       ".switch-grid .switch-txt .t{font-size:15px}" +
       ".switch-grid .switch-txt .d{font-size:11.5px;line-height:1.5}" +
       ".switch-grid .switch{margin-top:auto}" +
-      ".fold{margin-top:18px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:linear-gradient(160deg,rgba(37,99,235,.06),rgba(219,39,119,.04)),var(--field);transition:border-color .2s,box-shadow .2s}" +
+      ".fold{margin-top:12px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:linear-gradient(160deg,rgba(37,99,235,.06),rgba(219,39,119,.04)),var(--field);transition:border-color .2s,box-shadow .2s}" +
       ".fold.open{border-color:rgba(124,58,237,.35);box-shadow:0 10px 26px rgba(124,58,237,.10)}" +
       ".fold-head{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:13px 14px;border:0;border-radius:0;background:transparent;color:var(--text);font-size:15px;font-weight:700;cursor:pointer;text-align:left;font-family:inherit;-webkit-tap-highlight-color:transparent}" +
       ".fold-head .fold-hint{margin-left:auto;font-size:12px;font-weight:500;color:var(--sub)}" +
       ".fold-head .fold-chev{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border-radius:50%;background:rgba(124,58,237,.12);color:var(--accent2);font-size:12px;line-height:1;transition:transform .25s,background .2s}" +
       ".fold.open .fold-chev{transform:rotate(180deg);background:rgba(124,58,237,.2)}" +
       ".fold-body{display:none}" +
-      ".fold-body.open{display:block;padding:0 14px 14px;border-top:1px solid var(--line);animation:foldIn .25s ease both}" +
+      ".fold-body.open{display:block;padding:12px 14px 14px;border-top:1px solid var(--line);animation:foldIn .25s ease both}" +
       "@keyframes foldIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}" +
       ".fold-body .label{margin:14px 0 6px;font-size:12.5px}" +
       ".fold-body textarea{padding:11px 12px;border-radius:12px;font-size:15px;line-height:1.55;background:var(--card)}" +
       ".fold-body .note{margin-top:8px;padding:9px 11px;border-radius:10px;background:rgba(124,58,237,.06);font-size:12.5px;line-height:1.6}" +
+      ".card.fold{margin-top:0;padding:6px}" +
+      ".fold-card .fold-head{font-size:16px;padding:14px}" +
+      ".fold-body>.label:first-child{margin-top:2px}" +
+      ".fold-body>.switch-row:first-child,.fold-body>.switch-grid:first-child{margin-top:0}" +
+      ".fold-body .desc{margin-bottom:12px}" +
       "@media(prefers-reduced-motion:reduce){.fold-body.open{animation:none}.fold-head .fold-chev{transition:none}}";
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
@@ -487,12 +499,16 @@
       '<div class="label">视觉智能提示词（可选）</div>' +
       '<textarea name="visionPrompt" rows="2" placeholder="留空用内置：说明图里是什么，有文字读出来并翻译">' + esc(s.visionPrompt) + "</textarea>" +
       '</div></div>' +
-      '<div class="sec">接管开关</div><div class="switch-grid">' +
+      '<div class="fold" id="takeoverFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="takeoverBody"><span>接管开关</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="takeoverBody">' +
+      '<div class="switch-grid">' +
       sw("enableChat", "Siri 对话", "关掉后 Siri 问答原样交给官方千问", s.enableChat) +
       sw("enableCompose", "写作工具「撰写」", "关掉后撰写原样交给官方千问", s.enableCompose) +
       sw("enableVision", "视觉智能", "关掉后相机识图原样交给官方千问", s.enableVision) +
       sw("enableAccount", "设置页账号名", "把千问账号名显示成「模型名 · 余额」（余额仅 DeepSeek）", s.enableAccount) +
-      '</div><div class="sec">画图与联网搜索</div>' +
+      '</div></div></div>' +
+      '<div class="fold" id="imageSearchFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="imageSearchBody"><span>画图与联网搜索</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="imageSearchBody">' +
       sw("enableImage", "Siri 画图", "说「画一张…」时调用图片生成接口（OpenAI 兼容 images/generations）", s.enableImage === true) +
       sw("enableImageEdit", "Siri 改图", "带照片说「把这张图改成…」，或生成后说「把上一张图改成…」，调用 images/edits", s.enableImageEdit === true) +
       '<div class="label">画图模型</div>' +
@@ -508,6 +524,9 @@
         ["openai", "OpenAI Responses web_search"],
         ["off", "off（关闭）"]
       ], searchMode) + "</select></div>" +
+      '</div></div>' +
+      '<div class="fold" id="behaviorFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="behaviorBody"><span>行为与回退</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="behaviorBody">' +
       '<div class="label">模型识图能力</div>' +
       '<div class="select-wrap"><select name="canVision">' + opts([
         ["auto", "auto（自动判断）"],
@@ -526,14 +545,18 @@
       '<div class="label">真千问直通触发词</div>' +
       '<input name="passthroughTriggers" value="' + esc(passthroughTriggers) + '" placeholder="问真千问,让真千问" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<p class="note"><b>想问官方千问时</b>，以触发词开头提问即可，如「问真千问，今天天气怎么样」。触发词会被去掉，问题原样发给官方千问，不走上方配置的模型，也不计入本地用量。多个触发词用逗号分隔，留空关闭直通。</p>' +
-      '<div class="sec">场景等待超时设置（秒）</div>' +
+      '</div></div>' +
+      '<div class="fold" id="timeoutFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="timeoutBody"><span>场景等待超时设置（秒）</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="timeoutBody">' +
       '<div class="grid3">' +
       '<div><div class="label">Siri 问答</div><input name="timeoutSiri" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutSiri + '"></div>' +
       '<div><div class="label">写作工具</div><input name="timeoutWriting" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutWriting + '"></div>' +
       '<div><div class="label">视觉相机</div><input name="timeoutVision" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutVision + '"></div>' +
       "</div>" +
       '<p class="note">超过等待时间仍未拿到上游回复时，按上方回退开关处理：开则放行官方千问，关则由 Siri 念出失败原因。Siri 场景等待窗口较短，建议选首字延迟低的模型。</p>' +
-      '<div class="sec">高级生成参数</div>' +
+      '</div></div>' +
+      '<div class="fold" id="advancedFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="advancedBody"><span>高级生成参数</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="advancedBody">' +
       '<div class="grid2">' +
       '<div><div class="label">思考强度 (reasoning_effort)</div>' +
       '<div class="select-wrap"><select name="reasoningEffort">' + opts([
@@ -556,19 +579,23 @@
         ["omit", "omit（省略该字段）"]
       ], maxTokensParam) + "</select></div>" +
       '<p class="note"><b>提示：</b>auto 会自动为 OpenAI GPT-5 / o1 / o3 / o4 系列改发 max_completion_tokens（并省略固定 temperature），中转别名报 400 时也会自动兼容重试。思考模型（如 OpenAI o / GPT-5 系列、deepseek-flash）的 Token 上限同时包含思考链与正文；若开启思考模式建议调大至 1024~2048，Siri 场景建议设为 none 或 omit 以降低超时风险。最大输出填 0 表示不发送上限。</p>' +
-      '<div class="sec">自定义服务商高级选项</div>' +
+      '</div></div>' +
+      '<div class="fold" id="customProviderFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="customProviderBody"><span>自定义服务商高级选项</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="customProviderBody">' +
       '<div class="label">额外请求头（一行一个「名称: 值」，可选）</div>' +
       '<textarea name="extraHeaders" rows="2" placeholder="HTTP-Referer: https://example.com" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraHeaders) + "</textarea>" +
       '<div class="label">额外请求体参数（JSON 对象，可选）</div>' +
       '<textarea name="extraBody" rows="2" placeholder="{&quot;enable_thinking&quot;: false}" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraBody) + "</textarea>" +
       '<p class="note">额外请求体合并进每次对话请求，同名字段以这里为准；写在这里的认证头优先于程序自带的。</p>' +
+      '</div></div>' +
       '<div class="row"><button type="submit" class="btn primary">保存配置</button></div></div></form>' +
       historyCard() +
       usageCard() +
       '<div class="card hint"><b>用法</b>：保存后对 Siri 说「问千问，你是什么模型」走配置模型；说「问真千问，今天天气怎么样」直通官方千问。<br>' +
       "<b>注意</b>：问题会同时发给千问和你配置的模型；Key 只存在本机代理工具里，不用时关掉模块。</div>" +
-      '<div class="card"><h2>维护</h2><p class="desc">重置会清掉面板保存的全部配置（Key、模型、开关），用量统计和最近对话不受影响；聊天记录请在上方单独清空。</p>' +
-      '<div class="row"><button type="button" class="btn" id="configReset">重置配置</button></div></div>' +
+      '<div class="card fold fold-card" id="maintenanceFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="maintenanceBody"><span>维护</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold-body" id="maintenanceBody"><p class="desc">重置会清掉面板保存的全部配置（Key、模型、开关），用量统计和最近对话不受影响；聊天记录请在上方单独清空。</p>' +
+      '<div class="row"><button type="button" class="btn" id="configReset">重置配置</button></div></div></div>' +
       '<div class="foot">SiriBox · 开源 MIT · 配置只存本机</div></div>' +
       "<script>" +
       "var chips=document.querySelectorAll('.chip');" +
@@ -599,10 +626,10 @@
       "document.addEventListener('click',function(ev){" +
       "if(!document.getElementById('modelCombo').contains(ev.target))comboList.classList.remove('open');});" +
       "renderCombo();" +
-      "document.getElementById('promptToggle').onclick=function(){" +
-      "var b=document.getElementById('promptBody');var open=b.classList.toggle('open');" +
-      "this.classList.toggle('open',open);document.getElementById('promptFold').classList.toggle('open',open);this.setAttribute('aria-expanded',open?'true':'false');" +
-      "document.getElementById('promptHint').textContent=open?'点击合上':'点击展开';};" +
+      "document.querySelectorAll('.fold-head').forEach(function(head){head.onclick=function(){" +
+      "var fold=head.parentNode;var b=fold.querySelector('.fold-body');var open=b.classList.toggle('open');" +
+      "fold.classList.toggle('open',open);head.setAttribute('aria-expanded',open?'true':'false');" +
+      "var hint=head.querySelector('.fold-hint');if(hint)hint.textContent=open?'点击合上':'点击展开';};});" +
       "chips.forEach(function(c){c.onclick=function(){chips.forEach(function(x){x.classList.remove('on')});c.classList.add('on');" +
       "document.getElementById('provider').value=c.dataset.p;" +
       "if(c.dataset.e)document.getElementById('endpoint').value=c.dataset.e;" +
