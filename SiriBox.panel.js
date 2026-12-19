@@ -43,7 +43,7 @@
   function foldSection(id, title, body, cls) {
     return '<div class="' + (cls || "fold") + '" id="' + id + 'Fold">' +
       '<button type="button" class="fold-head" aria-expanded="false" aria-controls="' + id + 'Body">' +
-      '<span>' + title + '</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<span class="fold-ico"></span><span class="fold-title">' + title + '</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="' + id + 'Body">' + body + "</div></div>";
   }
   function usageCard() {
@@ -297,7 +297,7 @@
     var s = read();
     var cur = s.provider || "gemini";
     var chips = PRESETS.map(function (p) {
-      return '<button type="button" class="chip' + (cur === p[0] ? " on" : "") + '" data-p="' + p[0] + '" data-e="' + esc(p[2]) + '" data-m="' + esc(p[3]) + '">' + p[1] + "</button>";
+      return '<option value="' + p[0] + '" data-e="' + esc(p[2]) + '" data-m="' + esc(p[3]) + '"' + (cur === p[0] ? " selected" : "") + ">" + p[1] + "</option>";
     }).join("");
     var preset = PRESETS.filter(function (p) { return p[0] === cur; })[0] || PRESETS[0];
     var model = s.model || preset[3];
@@ -464,32 +464,85 @@
       ".fold-body>.label:first-child{margin-top:2px}" +
       ".fold-body>.switch-row:first-child,.fold-body>.switch-grid:first-child{margin-top:0}" +
       ".fold-body .desc{margin-bottom:12px}" +
-      "@media(prefers-reduced-motion:reduce){.fold-body.open{animation:none}.fold-head .fold-chev{transition:none}}";
+      "@media(prefers-reduced-motion:reduce){.fold-body.open{animation:none}.fold-head .fold-chev{transition:none}}" +
+      /* ===== UI 重新规划 v3：造型层（功能不变） ===== */
+      ":root{--bg:#eef1f7;--radius:22px;--shadow:0 16px 40px rgba(30,41,82,.10)}" +
+      "@media(prefers-color-scheme:dark){:root{--bg:#080c14;--shadow:0 16px 40px rgba(0,0,0,.5)}}" +
+      "body{font-size:16px;-webkit-font-smoothing:antialiased}" +
+      ".hero{padding:52px 20px 78px;border-bottom-left-radius:34px;border-bottom-right-radius:34px}" +
+      ".hero-in{gap:18px}" +
+      ".logo{width:66px;height:66px;border-radius:20px}" +
+      "h1{font-size:30px;font-weight:800}" +
+      ".sub{font-size:13.5px;opacity:.9}" +
+      ".hero-pill{display:inline-flex;align-items:center;gap:7px;margin-top:12px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12.5px;font-weight:600;max-width:100%;word-break:break-all}" +
+      ".hero-pill .dot{flex:none;width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 4px rgba(74,222,128,.25)}" +
+      ".wrap{margin-top:-56px;padding:0 14px 48px}" +
+      ".card{border-radius:var(--radius);padding:20px 18px;margin-bottom:12px;box-shadow:var(--shadow)}" +
+      ".card.core{border:1px solid rgba(124,58,237,.28);padding:22px 18px}" +
+      ".core-head{display:flex;align-items:center;gap:10px}" +
+      ".core-head h2{font-size:19px;font-weight:800}" +
+      ".core-badge{margin-left:auto;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:linear-gradient(135deg,var(--accent),#db2777)}" +
+      ".steps{display:flex;align-items:center;gap:8px;margin:14px 0 4px;padding:11px 12px;border-radius:14px;background:linear-gradient(135deg,rgba(37,99,235,.08),rgba(219,39,119,.06));font-size:12.5px;font-weight:600;color:var(--sub)}" +
+      ".steps span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}" +
+      ".steps b{display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:50%;color:#fff;font-size:11px;background:linear-gradient(135deg,var(--accent),var(--accent2))}" +
+      ".steps i{flex:1;height:1px;background:var(--line)}" +
+      ".label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;color:var(--text);margin:18px 0 8px}" +
+      ".label em{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:6px;font-size:11px;font-weight:800;color:var(--accent2);background:rgba(124,58,237,.12)}" +
+      "input,textarea,select{border-radius:14px;padding:14px;font-size:15.5px}" +
+      ".chips{gap:9px}" +
+      ".chip{padding:10px 16px;font-size:14.5px;border-radius:14px}" +
+      ".chip.on{transform:translateY(-1px)}" +
+      ".key-row,.model-row{gap:9px}" +
+      ".fetch-btn{border-radius:14px;padding:0 15px;font-size:14.5px;background:linear-gradient(135deg,rgba(37,99,235,.10),rgba(124,58,237,.10));border-color:rgba(124,58,237,.25)}" +
+      ".combo input{font-weight:650}" +
+      ".combo-list{border-radius:16px;padding:7px}" +
+      ".combo-opt{border-radius:11px;padding:12px}" +
+      ".note{font-size:12.5px}" +
+      ".row{margin-top:22px}" +
+      ".btn{border-radius:16px;padding:15px 6px;font-size:16.5px;font-weight:750}" +
+      ".fold{border-radius:18px;margin-top:10px;background:var(--card)}" +
+      ".fold-head{padding:15px 16px;font-size:15.5px;gap:10px}" +
+      ".fold-ico{flex:none;width:9px;height:9px;border-radius:3px;background:linear-gradient(135deg,var(--accent),#db2777);box-shadow:0 3px 8px rgba(124,58,237,.4)}" +
+      ".fold-title{font-weight:750}" +
+      ".fold.open{border-color:rgba(124,58,237,.4)}" +
+      ".fold-body.open{padding:14px 16px 16px}" +
+      ".card.fold{padding:2px}" +
+      ".switch-row{border-radius:16px;padding:13px 15px}" +
+      ".switch-grid .switch-row{border-radius:18px;padding:15px}" +
+      ".stat{border-radius:16px;padding:15px}" +
+      ".history-item{border-radius:18px;padding:14px 15px}" +
+      ".hint{border-radius:var(--radius);line-height:1.75}" +
+      ".foot{margin-top:14px;letter-spacing:.04em}" +
+      "@media(max-width:380px){.steps{font-size:11.5px;gap:5px}.hero{padding-top:44px}h1{font-size:27px}}" +
+      "@media(prefers-reduced-motion:reduce){.chip.on{transform:none}}";
+
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
       '<div class="hero"><div class="hero-in"><div class="logo">' + '<svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">' + '<path d="M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8L12 2z" fill="#fff"/>' + '<circle cx="19" cy="18" r="2" fill="rgba(255,255,255,.85)"/></svg></div><div><h1>Siri 大模型</h1>' +
-      '<p class="sub">国行 Siri 换成你自己的模型<br>配置只存在本机 · siri.box</p></div></div></div>' +
+      '<p class="sub">国行 Siri 换成你自己的模型 · 配置只存本机</p>' +
+      '<div class="hero-pill"><span class="dot"></span>' + esc(preset[1]) + ' · ' + esc(model) + '</div></div></div></div>' +
       '<div class="toast-wrap" id="toastWrap" aria-live="polite"></div>' +
       '<div class="wrap">' +
       '<form id="f" method="POST" action="/siri-box/save">' +
       '<input type="hidden" name="_token" id="_token" value="' + panelToken() + '">' +
-      '<div class="card"><h2>模型配置</h2><p class="desc">选服务商预设自动填接口，再填 Key 并点右侧「测试连接」，拉取模型后在下拉框里选。</p>' +
-      '<div class="label">服务商预设</div><div class="chips">' + chips + "</div>" +
+      '<div class="card core"><div class="core-head"><h2>模型配置</h2><span class="core-badge">核心</span></div>' +
+      '<div class="steps"><span><b>1</b>选服务商</span><i></i><span><b>2</b>填 Key 测试</span><i></i><span><b>3</b>选模型保存</span></div>' +
+      '<div class="label">服务商预设</div><div class="select-wrap"><select id="providerSelect">' + chips + "</select></div>" +
       '<input type="hidden" name="provider" id="provider" value="' + esc(cur) + '">' +
-      '<div class="label">接口地址 endpoint（OpenAI 兼容）</div>' +
+      '<div class="label"><em>1</em>接口地址 endpoint</div>' +
       '<input name="endpoint" id="endpoint" value="' + esc(s.endpoint || preset[2]) + '" placeholder="https://.../v1/chat/completions" autocapitalize="off" autocorrect="off" spellcheck="false">' +
-      '<div class="label">API Key</div>' +
+      '<div class="label"><em>2</em>API Key</div>' +
       '<div class="key-row"><input name="key" id="key" type="password" value="" placeholder="' + (s.key ? "已保存（" + esc(s.key.slice(0, 4)) + "…" + esc(s.key.slice(-4)) + "），留空不改" : "sk-... / AIzaSy...") + '" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<button type="button" class="fetch-btn" id="test">测试连接</button></div>' +
       (s.key ? '<p class="note clear-key"><label><input type="checkbox" name="clearKey" value="on">清除已保存的 Key</label></p>' : "") +
-      '<div class="label">模型（下拉选择或手动编辑）</div>' +
+      '<div class="label"><em>3</em>模型（下拉选择或手动编辑）</div>' +
       '<div class="model-row"><div class="combo" id="modelCombo">' +
       '<input name="model" id="model" value="' + esc(model) + '" placeholder="点右侧「拉取模型」后选，或直接输入模型名" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">' +
       '<button type="button" class="combo-btn" id="modelComboBtn" aria-label="展开模型列表"></button>' +
       '<div class="combo-list" id="modelList"></div></div>' +
       '<button type="button" class="fetch-btn" id="models">拉取模型</button></div>' +
       '<p class="note">点模型框右侧「拉取模型」获取列表，再点框内箭头展开选择，当前选中的模型会高亮打勾；也可以直接在框里手动改模型名。</p>' +
-      '<div class="fold" id="promptFold"><button type="button" class="fold-head" id="promptToggle" aria-expanded="false" aria-controls="promptBody"><span>提示词设置（可选）</span><span class="fold-hint" id="promptHint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="promptFold"><button type="button" class="fold-head" id="promptToggle" aria-expanded="false" aria-controls="promptBody"><span class="fold-ico"></span><span class="fold-title">提示词设置（可选）</span><span class="fold-hint" id="promptHint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="promptBody">' +
       '<div class="label">系统提示词（可选）</div>' +
       '<textarea name="system" rows="3" placeholder="你是 Siri，回答简洁口语化，适合语音播报">' + esc(s.system) + "</textarea>" +
@@ -499,7 +552,7 @@
       '<div class="label">视觉智能提示词（可选）</div>' +
       '<textarea name="visionPrompt" rows="2" placeholder="留空用内置：说明图里是什么，有文字读出来并翻译">' + esc(s.visionPrompt) + "</textarea>" +
       '</div></div>' +
-      '<div class="fold" id="takeoverFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="takeoverBody"><span>接管开关</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="takeoverFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="takeoverBody"><span class="fold-ico"></span><span class="fold-title">接管开关</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="takeoverBody">' +
       '<div class="switch-grid">' +
       sw("enableChat", "Siri 对话", "关掉后 Siri 问答原样交给官方千问", s.enableChat) +
@@ -507,7 +560,7 @@
       sw("enableVision", "视觉智能", "关掉后相机识图原样交给官方千问", s.enableVision) +
       sw("enableAccount", "设置页账号名", "把千问账号名显示成「模型名 · 余额」（余额仅 DeepSeek）", s.enableAccount) +
       '</div></div></div>' +
-      '<div class="fold" id="imageSearchFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="imageSearchBody"><span>画图与联网搜索</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="imageSearchFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="imageSearchBody"><span class="fold-ico"></span><span class="fold-title">画图与联网搜索</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="imageSearchBody">' +
       sw("enableImage", "Siri 画图", "说「画一张…」时调用图片生成接口（OpenAI 兼容 images/generations）", s.enableImage === true) +
       sw("enableImageEdit", "Siri 改图", "带照片说「把这张图改成…」，或生成后说「把上一张图改成…」，调用 images/edits", s.enableImageEdit === true) +
@@ -525,7 +578,7 @@
         ["off", "off（关闭）"]
       ], searchMode) + "</select></div>" +
       '</div></div>' +
-      '<div class="fold" id="behaviorFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="behaviorBody"><span>行为与回退</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="behaviorFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="behaviorBody"><span class="fold-ico"></span><span class="fold-title">行为与回退</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="behaviorBody">' +
       '<div class="label">模型识图能力</div>' +
       '<div class="select-wrap"><select name="canVision">' + opts([
@@ -546,7 +599,7 @@
       '<input name="passthroughTriggers" value="' + esc(passthroughTriggers) + '" placeholder="问真千问,让真千问" autocapitalize="off" autocorrect="off" spellcheck="false">' +
       '<p class="note"><b>想问官方千问时</b>，以触发词开头提问即可，如「问真千问，今天天气怎么样」。触发词会被去掉，问题原样发给官方千问，不走上方配置的模型，也不计入本地用量。多个触发词用逗号分隔，留空关闭直通。</p>' +
       '</div></div>' +
-      '<div class="fold" id="timeoutFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="timeoutBody"><span>场景等待超时设置（秒）</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="timeoutFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="timeoutBody"><span class="fold-ico"></span><span class="fold-title">场景等待超时设置（秒）</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="timeoutBody">' +
       '<div class="grid3">' +
       '<div><div class="label">Siri 问答</div><input name="timeoutSiri" type="number" inputmode="numeric" min="1" max="60" value="' + timeoutSiri + '"></div>' +
@@ -555,7 +608,7 @@
       "</div>" +
       '<p class="note">超过等待时间仍未拿到上游回复时，按上方回退开关处理：开则放行官方千问，关则由 Siri 念出失败原因。Siri 场景等待窗口较短，建议选首字延迟低的模型。</p>' +
       '</div></div>' +
-      '<div class="fold" id="advancedFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="advancedBody"><span>高级生成参数</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="advancedFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="advancedBody"><span class="fold-ico"></span><span class="fold-title">高级生成参数</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="advancedBody">' +
       '<div class="grid2">' +
       '<div><div class="label">思考强度 (reasoning_effort)</div>' +
@@ -580,7 +633,7 @@
       ], maxTokensParam) + "</select></div>" +
       '<p class="note"><b>提示：</b>auto 会自动为 OpenAI GPT-5 / o1 / o3 / o4 系列改发 max_completion_tokens（并省略固定 temperature），中转别名报 400 时也会自动兼容重试。思考模型（如 OpenAI o / GPT-5 系列、deepseek-flash）的 Token 上限同时包含思考链与正文；若开启思考模式建议调大至 1024~2048，Siri 场景建议设为 none 或 omit 以降低超时风险。最大输出填 0 表示不发送上限。</p>' +
       '</div></div>' +
-      '<div class="fold" id="customProviderFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="customProviderBody"><span>自定义服务商高级选项</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="customProviderFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="customProviderBody"><span class="fold-ico"></span><span class="fold-title">自定义服务商高级选项</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="customProviderBody">' +
       '<div class="label">额外请求头（一行一个「名称: 值」，可选）</div>' +
       '<textarea name="extraHeaders" rows="2" placeholder="HTTP-Referer: https://example.com" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraHeaders) + "</textarea>" +
@@ -588,17 +641,17 @@
       '<textarea name="extraBody" rows="2" placeholder="{&quot;enable_thinking&quot;: false}" autocapitalize="off" autocorrect="off" spellcheck="false">' + esc(s.extraBody) + "</textarea>" +
       '<p class="note">额外请求体合并进每次对话请求，同名字段以这里为准；写在这里的认证头优先于程序自带的。</p>' +
       '</div></div>' +
-      '<div class="row"><button type="submit" class="btn primary">保存配置</button></div></div></form>' +
+      '<div class="row"><button type="submit" class="btn primary">保存配置 ✓</button></div></div></form>' +
       historyCard() +
       usageCard() +
       '<div class="card hint"><b>用法</b>：保存后对 Siri 说「问千问，你是什么模型」走配置模型；说「问真千问，今天天气怎么样」直通官方千问。<br>' +
       "<b>注意</b>：问题会同时发给千问和你配置的模型；Key 只存在本机代理工具里，不用时关掉模块。</div>" +
-      '<div class="card fold fold-card" id="maintenanceFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="maintenanceBody"><span>维护</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="card fold fold-card" id="maintenanceFold"><button type="button" class="fold-head" aria-expanded="false" aria-controls="maintenanceBody"><span class="fold-ico"></span><span class="fold-title">维护</span><span class="fold-hint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="maintenanceBody"><p class="desc">重置会清掉面板保存的全部配置（Key、模型、开关），用量统计和最近对话不受影响；聊天记录请在上方单独清空。</p>' +
       '<div class="row"><button type="button" class="btn" id="configReset">重置配置</button></div></div></div>' +
       '<div class="foot">SiriBox · 开源 MIT · 配置只存本机</div></div>' +
       "<script>" +
-      "var chips=document.querySelectorAll('.chip');" +
+      "var providerSelect=document.getElementById('providerSelect');" +
       "var modelInput=document.getElementById('model');" +
       "var comboList=document.getElementById('modelList');" +
       "var modelOptions=modelInput.value?[modelInput.value]:[];" +
@@ -630,10 +683,10 @@
       "var fold=head.parentNode;var b=fold.querySelector('.fold-body');var open=b.classList.toggle('open');" +
       "fold.classList.toggle('open',open);head.setAttribute('aria-expanded',open?'true':'false');" +
       "var hint=head.querySelector('.fold-hint');if(hint)hint.textContent=open?'点击合上':'点击展开';};});" +
-      "chips.forEach(function(c){c.onclick=function(){chips.forEach(function(x){x.classList.remove('on')});c.classList.add('on');" +
-      "document.getElementById('provider').value=c.dataset.p;" +
-      "if(c.dataset.e)document.getElementById('endpoint').value=c.dataset.e;" +
-      "if(c.dataset.m)setModel(c.dataset.m);}});" +
+      "providerSelect.onchange=function(){var o=providerSelect.options[providerSelect.selectedIndex];" +
+      "document.getElementById('provider').value=providerSelect.value;" +
+      "if(o.dataset.e)document.getElementById('endpoint').value=o.dataset.e;" +
+      "if(o.dataset.m)setModel(o.dataset.m);};" +
       "var toastTimer=null;" +
       "function tipMsg(ok,msg,ms){var wrap=document.getElementById('toastWrap');" +
       "wrap.innerHTML='';var t=document.createElement('div');" +
