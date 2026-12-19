@@ -391,12 +391,18 @@
       ".switch-grid .switch-txt .t{font-size:15px}" +
       ".switch-grid .switch-txt .d{font-size:11.5px;line-height:1.5}" +
       ".switch-grid .switch{margin-top:auto}" +
-      ".fold-head{display:flex;align-items:center;gap:8px;width:100%;margin:20px 0 0;padding:13px 14px;border:1px solid var(--border);border-radius:14px;background:linear-gradient(160deg,rgba(37,99,235,.07),rgba(219,39,119,.05)),var(--field);color:var(--text);font-size:15px;font-weight:700;cursor:pointer;text-align:left;-webkit-tap-highlight-color:transparent}" +
+      ".fold{margin-top:18px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:linear-gradient(160deg,rgba(37,99,235,.06),rgba(219,39,119,.04)),var(--field);transition:border-color .2s,box-shadow .2s}" +
+      ".fold.open{border-color:rgba(124,58,237,.35);box-shadow:0 10px 26px rgba(124,58,237,.10)}" +
+      ".fold-head{display:flex;align-items:center;gap:8px;width:100%;margin:0;padding:13px 14px;border:0;border-radius:0;background:transparent;color:var(--text);font-size:15px;font-weight:700;cursor:pointer;text-align:left;font-family:inherit;-webkit-tap-highlight-color:transparent}" +
       ".fold-head .fold-hint{margin-left:auto;font-size:12px;font-weight:500;color:var(--sub)}" +
-      ".fold-head .fold-chev{display:inline-block;transition:transform .25s;color:var(--sub);font-size:13px}" +
-      ".fold-head.open .fold-chev{transform:rotate(180deg)}" +
+      ".fold-head .fold-chev{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border-radius:50%;background:rgba(124,58,237,.12);color:var(--accent2);font-size:12px;line-height:1;transition:transform .25s,background .2s}" +
+      ".fold.open .fold-chev{transform:rotate(180deg);background:rgba(124,58,237,.2)}" +
       ".fold-body{display:none}" +
-      ".fold-body.open{display:block;animation:cardIn .25s ease both}" +
+      ".fold-body.open{display:block;padding:0 14px 14px;border-top:1px solid var(--line);animation:foldIn .25s ease both}" +
+      "@keyframes foldIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}" +
+      ".fold-body .label{margin:14px 0 6px;font-size:12.5px}" +
+      ".fold-body textarea{padding:11px 12px;border-radius:12px;font-size:15px;line-height:1.55;background:var(--card)}" +
+      ".fold-body .note{margin-top:8px;padding:9px 11px;border-radius:10px;background:rgba(124,58,237,.06);font-size:12.5px;line-height:1.6}" +
       "@media(prefers-reduced-motion:reduce){.fold-body.open{animation:none}.fold-head .fold-chev{transition:none}}";
     return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
       '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SiriBox</title><style>' + css + "</style></head><body>" +
@@ -422,7 +428,7 @@
       '<div class="combo-list" id="modelList"></div></div>' +
       '<button type="button" class="fetch-btn" id="models">拉取模型</button></div>' +
       '<p class="note">点模型框右侧「拉取模型」获取列表，再点框内箭头展开选择，当前选中的模型会高亮打勾；也可以直接在框里手动改模型名。</p>' +
-      '<button type="button" class="fold-head" id="promptToggle" aria-expanded="false" aria-controls="promptBody"><span>提示词设置（可选）</span><span class="fold-hint" id="promptHint">点击展开</span><span class="fold-chev">▾</span></button>' +
+      '<div class="fold" id="promptFold"><button type="button" class="fold-head" id="promptToggle" aria-expanded="false" aria-controls="promptBody"><span>提示词设置（可选）</span><span class="fold-hint" id="promptHint">点击展开</span><span class="fold-chev">▾</span></button>' +
       '<div class="fold-body" id="promptBody">' +
       '<div class="label">系统提示词（可选）</div>' +
       '<textarea name="system" rows="3" placeholder="你是 Siri，回答简洁口语化，适合语音播报">' + esc(s.system) + "</textarea>" +
@@ -431,7 +437,7 @@
       '<textarea name="composePrompt" rows="2" placeholder="留空用内置：直接给成品，信息不够用【】标出">' + esc(s.composePrompt) + "</textarea>" +
       '<div class="label">视觉智能提示词（可选）</div>' +
       '<textarea name="visionPrompt" rows="2" placeholder="留空用内置：说明图里是什么，有文字读出来并翻译">' + esc(s.visionPrompt) + "</textarea>" +
-      '</div>' +
+      '</div></div>' +
       '<div class="sec">接管开关</div><div class="switch-grid">' +
       sw("enableChat", "Siri 对话", "关掉后 Siri 问答原样交给官方千问", s.enableChat) +
       sw("enableCompose", "写作工具「撰写」", "关掉后撰写原样交给官方千问", s.enableCompose) +
@@ -545,7 +551,7 @@
       "renderCombo();" +
       "document.getElementById('promptToggle').onclick=function(){" +
       "var b=document.getElementById('promptBody');var open=b.classList.toggle('open');" +
-      "this.classList.toggle('open',open);this.setAttribute('aria-expanded',open?'true':'false');" +
+      "this.classList.toggle('open',open);document.getElementById('promptFold').classList.toggle('open',open);this.setAttribute('aria-expanded',open?'true':'false');" +
       "document.getElementById('promptHint').textContent=open?'点击合上':'点击展开';};" +
       "chips.forEach(function(c){c.onclick=function(){chips.forEach(function(x){x.classList.remove('on')});c.classList.add('on');" +
       "document.getElementById('provider').value=c.dataset.p;" +
